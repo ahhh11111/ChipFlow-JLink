@@ -4,13 +4,15 @@
 
 用一支 J-Link，按指定顺序给多片单片机烧录不同的固件。提前排好文件和型号，每烧完一片，芯序就会响铃、显示下一片要用的型号和固件，等你换片确认。
 
-**[下载中文版 · Windows x64](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/ChipFlow-win-x64-zh-CN.zip)**　·　[Download in English](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/ChipFlow-win-x64-en.zip)　·　[SHA-256 校验值](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/SHA256SUMS.txt)
+**[下载芯序 · Windows x64](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/ChipFlow-win-x64.zip)**　·　[SHA-256 校验值](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/SHA256SUMS.txt)
+
+一个程序包含中文和英文界面。首次启动默认中文，点击右上角的 **中文 / EN** 即时切换，下次启动会记住你的选择。
 
 ![芯序主界面。左侧按烧录顺序排列固件，右侧配置选中行的型号与地址，底部提示接入第一片。](docs/images/queue.zh-CN.png)
 
 ## 跑完第一轮
 
-1. 在 64 位 Windows 10 或 11 上安装 [SEGGER J-Link 软件包](https://www.segger.com/downloads/jlink/)，确保有 .NET Framework 4.8。解压中文版，双击 **ChipFlow.exe**。
+1. 在 64 位 Windows 10 或 11 上安装 [SEGGER J-Link 软件包](https://www.segger.com/downloads/jlink/)，确保有 .NET Framework 4.8。解压下载包，双击 **ChipFlow.exe**。
 2. 拖入固件，按工装上实际换片的顺序排列。**一行对应一片**。同一份固件需要烧两片时，在行末菜单里选择 **复制为下一片**。
 3. 选 **统一型号** 或 **逐片设置**。点型号按钮打开 SEGGER 原厂选型窗口，或用 **快速查找** 搜索本机设备库。核对调试接口、速度和 BIN 起始地址。
 4. 点 **保存流程**。核对底部提示的第一片型号和固件。

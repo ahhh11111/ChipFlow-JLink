@@ -58,6 +58,11 @@ namespace ChipFlow {
         SetIcon(sound,pref.Sound?"sound":"mute",pref.Sound?Ink:Muted);
         sound.ToolTip=pref.Sound?L.MuteHint:L.UnmuteHint;
         settings.IsEnabled=!Frozen && !reading;probe.IsEnabled=!reading && !Frozen;
+        chinese.IsEnabled=english.IsEnabled=!Frozen;
+    }
+    string DeviceSummary(){
+        return db.Warning!=""?L.TranslateMessage(db.Warning):"J-Link "+db.Version+"   ·   "+db.Devices.Count.ToString("N0")+L.DeviceTotal+
+            (db.Probes.Count>0?String.Format(L.ProbeCountLabel,db.Probes.Count):L.NoUsbProbe);
     }
     async void Scan(bool full,Action after=null){
         if(reading || Frozen)return;
@@ -68,9 +73,7 @@ namespace ChipFlow {
             if(!full && db.Devices.Count!=0 && info.Path==db.Path)info.Devices=db.Devices;
             else if(!full && info.Warning=="")info=await Task.Run(()=>engine.Scan(path,true));
             db=info;
-            string text=db.Warning!=""?db.Warning:"J-Link "+db.Version+"   ·   "+db.Devices.Count.ToString("N0")+L.DeviceTotal+
-                (db.Probes.Count>0?String.Format(L.ProbeCountLabel,db.Probes.Count):L.NoUsbProbe);
-            Log(text);
+            Log(DeviceSummary());
         }catch(Exception ex){Log(L.ScanError+ex.Message);}
         finally{reading=false;RefreshAll();}
         if(after!=null)after();
@@ -196,7 +199,7 @@ namespace ChipFlow {
                 if(issue!=""){note=issue;btn=L.CheckSettings;symbol="config";}
             }else if(S.State==Phase.Failed){
                 title=L.WriteUnconfirmed+" · "+which;
-                note=S.Error;key="alert";color="#FFAC9F";bg="#502D39";btn=L.RetryChip;symbol="refresh";
+                note=L.TranslateMessage(S.Error);key="alert";color="#FFAC9F";bg="#502D39";btn=L.RetryChip;symbol="refresh";
             }else if(issue!=""){
                 title=P.Device(f)==""?L.ChooseChipModel:L.InspectConfig;
                 note=P.Device(f)==""?which+"   ·   "+f.Name:issue;

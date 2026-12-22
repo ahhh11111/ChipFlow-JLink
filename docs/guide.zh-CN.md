@@ -1,10 +1,12 @@
 # 芯序使用指南
 
-[返回首页](../README.md) · [English](guide.en.md) · [下载中文版](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/ChipFlow-win-x64-zh-CN.zip)
+[返回首页](../README.md) · [English](guide.en.md) · [下载双语版](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/ChipFlow-win-x64.zip)
 
 ## 准备工作
 
-在 64 位 Windows 10 或 11 上准备 .NET Framework 4.8，安装 [SEGGER J-Link 软件包及驱动](https://www.segger.com/downloads/jlink/)。解压下载的压缩包，运行 **ChipFlow.exe**。中英文版共享本机的流程和工作区。需要切换语言时，先关闭当前程序，再打开另一语言版本。
+在 64 位 Windows 10 或 11 上准备 .NET Framework 4.8，安装 [SEGGER J-Link 软件包及驱动](https://www.segger.com/downloads/jlink/)。解压下载的压缩包，运行 **ChipFlow.exe**。首次启动默认中文。点击标题栏右侧的 **EN** 立即切到英文，点 **中文** 切回。选择会保存到本机，下次启动时自动生效。
+
+切换语言时，队列、未保存的修改、当前选中行和换片进度都会保留。文件名、流程名和历史日志保持原文。导入文件和烧录过程中暂时无法切换语言。
 
 标题栏显示探针型号，表示软件已在 USB 上发现探针。请另行确认目标板已供电并正确接线。点击探针名称可重新检测。连接多个探针时，在右上角的 **设置** 里指定序列号。
 

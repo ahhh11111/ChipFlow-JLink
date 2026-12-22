@@ -20,7 +20,7 @@ namespace ChipFlow {
     const string RowFormat="XinXu.ChipFlow.Row";
     Point dragStart;
     int dragRow=-1;
-    const string Filter=L.FileFilter;
+    static string Filter { get { return L.FileFilter; } }
     void BuildQueue(Grid parent){
         var area=G("*","66,*");
         queueFrame=At(parent,Card(area));

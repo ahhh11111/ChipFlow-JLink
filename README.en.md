@@ -4,13 +4,15 @@
 
 Program a sequence of microcontrollers with one J-Link probe. Assign a firmware file and model to each chip. After a successful write, ChipFlow plays a chime, shows the next model and filename, and waits for you to swap the chip.
 
-**[Download in English · Windows x64](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/ChipFlow-win-x64-en.zip)**　·　[中文默认版](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/ChipFlow-win-x64-zh-CN.zip)　·　[SHA-256 checksums](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/SHA256SUMS.txt)
+**[Download ChipFlow · Windows x64](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/ChipFlow-win-x64.zip)**　·　[SHA-256 checksums](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/SHA256SUMS.txt)
+
+One executable includes both languages. It opens in Simplified Chinese on first use. Select **EN** in the top-right corner to switch to English instantly. ChipFlow remembers your choice.
 
 ![ChipFlow showing an ordered firmware queue, per-chip settings and the first chip to connect.](docs/images/queue.en.png)
 
 ## Run your first batch
 
-1. On 64-bit Windows 10 or 11, install the [SEGGER J-Link software package](https://www.segger.com/downloads/jlink/) and make sure .NET Framework 4.8 is available. Extract the English ZIP and open **ChipFlow.exe**.
+1. On 64-bit Windows 10 or 11, install the [SEGGER J-Link software package](https://www.segger.com/downloads/jlink/) and make sure .NET Framework 4.8 is available. Extract the ZIP and open **ChipFlow.exe**.
 2. Drop firmware files into the queue and arrange them in the order you will swap chips. **One row represents one chip.** To repeat an image, choose **Copy to next chip** in the row menu.
 3. Choose **One model** or **Per chip**. Click a model field for SEGGER’s native device selector or use **Quick search** to search the installed catalog. Check the interface, speed and BIN start address.
 4. Click **Save workflow**. Check the first model and filename in the status panel.

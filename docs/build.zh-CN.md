@@ -6,10 +6,9 @@
 
 ~~~powershell
 .\build.ps1
-.\build.ps1 -Language en
 ~~~
 
-默认输出为 `bin\zh-CN\ChipFlow.exe`。英文版位于 `bin\en\ChipFlow.exe`。两者共用代码，分别编译 `src/Locales` 中的对应资源。新增界面文本时，请同步维护两份资源。
+构建产物为 `bin\ChipFlow.exe`，同一个程序包含两种语言。界面文案集中在 `src/Locales/Strings.cs`，每个条目同时提供中文和英文。
 
 ## 验证
 
@@ -17,12 +16,11 @@
 
 ~~~powershell
 .\build.ps1 -Tests -UiTests
-.\build.ps1 -Language en -Tests -UiTests
 .\build.ps1 -PickerTest
 ~~~
 
 - 核心测试读取真实设备库、枚举探针，用测试替身检查烧录参数、文件暂存、失败和中断处理。不会向目标硬件发出编程命令。
-- 界面测试用临时目录和示例数据，检查队列编辑、流程切换、首次写入确认、换片等待和音频文件加载。写入请求只交给测试程序处理。截图写入对应语言的输出目录。
+- 界面测试使用同一个程序分别验证默认中文和保存英文偏好的启动场景。覆盖窗口四边、即时切换、队列编辑、烧录确认、换片和错误提示。写入请求只交给测试程序处理。截图保存在 `bin\screenshots` 下的语言子目录。
 - 最后一条命令单独打开 SEGGER 选型窗口。选择型号或取消，检查控制台返回值。
 
 ## 代码索引

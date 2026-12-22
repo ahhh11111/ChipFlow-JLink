@@ -11,16 +11,21 @@ using System.Windows.Threading;
 
 namespace ChipFlow {
  public partial class MainShell {
-    static string shots;
-    static readonly string ExampleName=L.AppName=="ChipFlow" ? "Controller assembly" : "控制板 · 整机套件";
-    static readonly string BackupName=L.AppName=="ChipFlow" ? "Backup workflow" : "备用流程";
+    static string shots, binDir, initialLanguage;
+    static string ExampleName {get{return initialLanguage=="en" ? "Controller assembly" : "控制板 · 整机套件";}}
+    static string BackupName {get{return initialLanguage=="en" ? "Backup workflow" : "备用流程";}}
     static int rc=1;
     [STAThread] public static int Main(string[] args){
-        shots=Path.GetFullPath(args[0]);
+        binDir=Path.GetFullPath(args[0]);
+        initialLanguage=args.Length>1 && args[1]=="en"?"en":"zh-CN";
+        shots=Path.Combine(binDir,"screenshots",initialLanguage);
+        Directory.CreateDirectory(shots);
         try{
             var path=Path.Combine(shots,"ViewTest-"+Guid.NewGuid().ToString("N"));
             var app=new Application();LoadStyles(app);
-            var ui=new MainShell(new Store(path));
+            var files=new Store(path);
+            if(initialLanguage=="en")Disk.Save(files.PrefsPath,new Preferences{Language="en"});
+            var ui=new MainShell(files);
             ui.WindowStartupLocation=WindowStartupLocation.Manual;ui.Left=-16000;ui.Top=-16000;
             ui.ShowActivated=false;ui.ShowInTaskbar=false;
             app.DispatcherUnhandledException+=(s,e)=>{Console.Error.WriteLine(e.Exception);rc=1;e.Handled=true;app.Shutdown();};
@@ -34,6 +39,16 @@ namespace ChipFlow {
         double factor=name=="ready" || name=="empty"?1.5:1.0;
         var bmp=new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth*factor),(int)Math.Ceiling(root.ActualHeight*factor),96*factor,96*factor,PixelFormats.Pbgra32);
         bmp.Render(root);
+        if(name=="ready" || name=="small"){
+            int w=bmp.PixelWidth,h=bmp.PixelHeight;
+            var pixels=new byte[4*w*h];
+            bmp.CopyPixels(pixels,4*w,0);
+            Func<int,int,bool> framed=(x,y)=>{
+                int start=4*(y*w+x);
+                return pixels[start+3]>200 && pixels[start+2]<195 && pixels[start+1]<210;
+            };
+            Require(framed(0,h/2) && framed(w-1,h/2) && framed(w/2,0) && framed(w/2,h-1),"visible outline on all four edges at "+name+" size");
+        }
         var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bmp));
         using(var stream=File.Create(Path.Combine(shots,name+".png")))encoder.Save(stream);
     }
@@ -56,10 +71,13 @@ namespace ChipFlow {
             Require(db.Devices.Count>1000,"Commander catalog loaded in WPF");
             // All write requests in this executable must run against the test double.
             string testTool=Path.Combine(store.Root,"JLink.exe");
-            File.Copy(Path.Combine(shots,"StubCommander.exe"),testTool);
+            File.Copy(Path.Combine(binDir,"StubCommander.exe"),testTool);
             db=new Library{Path=testTool,Devices=db.Devices,Version=db.Version,
                 Probes=new System.Collections.Generic.List<Probe>{new Probe{Serial="123456789",Product="J-Link"}}};
             Require(footer.ColumnDefinitions.Count==2 && footer.Children.Count==2,"footer contains log and message only");
+            Require(L.Language==initialLanguage && Title==L.WindowTitle,"startup language "+initialLanguage);
+            Require(!windowOutline.IsHitTestVisible && System.Windows.Shell.WindowChrome.GetWindowChrome(this).ResizeBorderThickness.Right>=5,"outline allows resize hit testing");
+            Require(System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(english) && System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(chinese),"language buttons in draggable caption");
             pref.Sound=false;RefreshAll();
             Require(!go.IsEnabled && P.Items.Count==0,"empty-state guard");
             pref.Sound=true;RefreshAll();Snap("empty");
@@ -77,6 +95,17 @@ namespace ChipFlow {
             Press(global);Press(individual);Require(P.Device(P.Items[1])==chips[1],"assigned models retained");
             queue.SelectedIndex=1;Require(address.IsEnabled && address.Text=="0x08000000","auto BIN address");
             Move(1,4);Move(4,1);Require(P.Items[1].Name=="Sensor_Node_01.bin","reorder");
+            var originalSession=S;
+            var originalTarget=S.Picked;
+            var originalWindow=new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            string originalTitle=Title;
+            Press(L.English?chinese:english);
+            await Task.Delay(80);
+            Require(L.Language!=initialLanguage && Title!=originalTitle && Title==L.WindowTitle && Filter==L.FileFilter,"change language in place");
+            Require(new System.Windows.Interop.WindowInteropHelper(this).Handle==originalWindow && S==originalSession && S.Dirty && S.Picked==originalTarget && queue.SelectedIndex==1 && address.Text=="0x08000000","draft, selection and BIN address preserved");
+            Require(Disk.Read<Preferences>(store.PrefsPath).Language==L.Language,"language preference persisted");
+            Press(L.English?chinese:english);
+            Require(L.Language==initialLanguage && Title==originalTitle && S.Dirty,"return to original language");
             SavePlan(false);
             await Task.Delay(90);
             var name=FindChild<TextBox>(cover);name.Text=ExampleName;Press(LastAction());
@@ -94,8 +123,13 @@ namespace ChipFlow {
             await Task.Delay(100);Snap("confirmation");HideDialog();
             Require(S.State==Phase.Idle && S.Index==0,"closing confirmation does not write");
             pref.Sound=false;Press(go);Press(LastAction());
+            Require(!english.IsEnabled && !chinese.IsEnabled,"language controls locked during programming");
             Require(S.Busy,"test subprocess in flight");await WaitUntil(()=>!S.Busy && go.IsEnabled);
             Require(S.State==Phase.Swap && S.Index==1 && !addFiles.IsEnabled,"one file and wait");
+            var pending=S.Current;string pinned=S.Serial;
+            Press(L.English?chinese:english);
+            Require(S.State==Phase.Swap && S.Current==pending && S.Index==1 && S.Serial==pinned && !S.Dirty && !addFiles.IsEnabled,"switch preserves pending swap and pinned probe");
+            Press(L.English?chinese:english);
             pref.Sound=true;RefreshAll();await Task.Delay(100);Snap("waiting");pref.Sound=false;
             Press(go);await WaitUntil(()=>!S.Busy && go.IsEnabled);
             Require(S.State==Phase.Swap && S.Index==2,"manual continue");
@@ -105,6 +139,11 @@ namespace ChipFlow {
             S.Start();S.Finish(true,"");RefreshAll();await Task.Delay(100);Snap("swap");
             Width=MinWidth;Height=MinHeight;await Task.Delay(200);Snap("small");
             S.Start();S.Finish(false,L.LinkFailed);RefreshAll();await Task.Delay(100);Snap("failed");
+            string oldError=statusNote.Text;
+            Press(L.English?chinese:english);
+            Require(S.State==Phase.Failed && S.Index==1 && oldError!=statusNote.Text && statusNote.Text==L.LinkFailed,"failure view translates without changing the cursor");
+            Press(L.English?chinese:english);
+            Require(statusNote.Text==oldError && S.Index==1,"return from translated error");
             foreach(int k in new[]{0,1,2}){
                 using(var wave=new MemoryStream(Tones.Wave(k)))
                 using(var player=new System.Media.SoundPlayer(wave)){player.Load();Require(player.IsLoadCompleted,"load PCM sound "+k);}

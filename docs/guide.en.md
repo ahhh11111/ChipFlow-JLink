@@ -1,10 +1,12 @@
 # ChipFlow user guide
 
-[Overview](../README.en.md) · [简体中文](guide.zh-CN.md) · [Download in English](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/ChipFlow-win-x64-en.zip)
+[Overview](../README.en.md) · [简体中文](guide.zh-CN.md) · [Download ChipFlow](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/ChipFlow-win-x64.zip)
 
 ## Before you start
 
-Use 64-bit Windows 10 or 11 with .NET Framework 4.8. Install the [SEGGER J-Link software and driver package](https://www.segger.com/downloads/jlink/). Extract the release ZIP and open **ChipFlow.exe**. Both languages share workflows and session data on the same PC. Close the running app before launching the other language.
+Use 64-bit Windows 10 or 11 with .NET Framework 4.8. Install the [SEGGER J-Link software and driver package](https://www.segger.com/downloads/jlink/). Extract the release ZIP and open **ChipFlow.exe**. On first launch the interface is in Simplified Chinese. Click **EN** in the top-right corner to switch to English immediately. Select **中文** to switch back. ChipFlow remembers your choice on this PC.
+
+Switching languages preserves the queue, unsaved edits, selection and swap progress. Filenames, workflow names and historical logs keep their original text. Language controls are disabled during file transfers and programming.
 
 A probe name in the header means the probe was found on USB. Check target power and wiring separately. Click the probe name to rescan. If several probes are connected, choose the correct serial number in **Settings**.
 

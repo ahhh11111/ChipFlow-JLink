@@ -96,7 +96,7 @@ namespace ChipFlow {
         }
     }
     public sealed class Preferences {
-        public string Commander="", Serial="";
+        public string Commander="", Serial="", Language="zh-CN";
         public int Timeout=180;
         public bool Sound=true;
         public List<string> Recent=new List<string>();

@@ -10,7 +10,7 @@ labels: bug
 **复现步骤 / Steps to reproduce**
 
 **环境 / Environment**
-- 芯序版本和语言 / ChipFlow version and language
+- 芯序版本和当前界面语言 / ChipFlow version and current UI language
 - Windows 和 J-Link Commander 版本 / Windows and Commander versions
 - 单片机型号、接口、速度 / MCU, interface and speed
 - 固件格式 / Firmware format

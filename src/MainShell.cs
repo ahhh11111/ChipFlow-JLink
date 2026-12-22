@@ -16,8 +16,8 @@ using System.Windows.Automation;
 
 [assembly: AssemblyTitle(ChipFlow.L.ProgramDescription)]
 [assembly: AssemblyProduct(ChipFlow.L.Product)]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 namespace ChipFlow {
  public partial class MainShell : Art {
     readonly Store store;
@@ -30,7 +30,8 @@ namespace ChipFlow {
     bool Frozen {get{return S.Busy || importing;}}
     string openWarning="";
     Grid root,screen,cover,stage;
-    Border backdrop;
+    Border backdrop,windowOutline;
+    Button chinese,english;
     Button probe,sound,settings,enlarge,save,flowName,saveAs,openFlow,newFlow;
     TextBlock flowTitle,deviceStatus,latest;
     Ellipse deviceLight;
@@ -78,6 +79,7 @@ namespace ChipFlow {
         store=files; engine=new Commander(files);
         try{if(File.Exists(store.PrefsPath))pref=Disk.Read<Preferences>(store.PrefsPath);}
         catch(Exception){openWarning=L.DefaultSettings;}
+        L.Select(pref.Language);
         if(pref.Recent==null)pref.Recent=new System.Collections.Generic.List<string>();
         try{
             if(File.Exists(store.SessionPath))S=Disk.Read<Session>(store.SessionPath);
@@ -91,18 +93,23 @@ namespace ChipFlow {
         Height=Math.Min(796*scale,work.Height-14);
         WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.CanResize;
         WindowChrome.SetWindowChrome(this,new WindowChrome{CaptionHeight=60*scale,GlassFrameThickness=new Thickness(0),
-            ResizeBorderThickness=new Thickness(5),UseAeroCaptionButtons=false,CornerRadius=new CornerRadius(0)});
+            ResizeBorderThickness=new Thickness(6),UseAeroCaptionButtons=false,CornerRadius=new CornerRadius(0)});
         TaskbarItemInfo=new TaskbarItemInfo();
         UseLayoutRounding=true;SnapsToDevicePixels=true;
         TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
         root=G();root.Background=Background;Content=root;
         if(scale<1)root.LayoutTransform=new ScaleTransform(scale,scale);
         screen=At(root,G("*","64,78,*,18,116,48"));
-        BuildHeader();BuildFlowBar();
-        var middle=At(screen,G("*,18,338"),0,2);middle.Margin=M(26);
-        BuildQueue(middle);BuildSettings(middle);BuildStatus();BuildFooter();
+        BuildPage();
         cover=At(root,G());cover.Visibility=Off;
         WindowChrome.SetIsHitTestVisibleInChrome(cover,true);
+        // The system chrome owns resizing. This outline stays above the page and never captures input.
+        windowOutline=At(root,new Border{
+            BorderThickness=new Thickness(1.0/scale), BorderBrush=B("#8197A3"),
+            IsHitTestVisible=false, SnapsToDevicePixels=true
+        });
+        Activated+=(s,e)=>windowOutline.BorderBrush=B("#748E9B");
+        Deactivated+=(s,e)=>windowOutline.BorderBrush=B("#9AAEB8");
         AllowDrop=true;
         PreviewDragOver+=DragFiles;PreviewDrop+=DropFiles;DragLeave+=(s,e)=>HighlightDrop(false);
         PreviewKeyDown+=HotKeys;
@@ -125,17 +132,52 @@ namespace ChipFlow {
         clock.Tick+=(s,e)=>{if(S.Busy)UpdateStatus();};
         RefreshAll();
     }
+    void BuildPage(){
+        Title=L.WindowTitle;
+        screen.Children.Clear();
+        BuildHeader();BuildFlowBar();
+        var middle=At(screen,G("*,18,338"),0,2);middle.Margin=M(26);
+        BuildQueue(middle);BuildSettings(middle);BuildStatus();BuildFooter();
+        if(WindowState==WindowState.Maximized)enlarge.Content=I("restore",16,Ink,1.55);
+    }
+    void SetLanguage(string language){
+        if(language==L.Language || Frozen || nativeOpen || cover.Visibility==On)return;
+        Keyboard.ClearFocus();
+        dragRow=-1;
+        L.Select(language);
+        pref.Language=L.Language;
+        BuildPage();
+        RefreshAll();
+        latest.Text=reading?L.Scanning:DeviceSummary();
+        latest.ToolTip=latest.Text;
+        SavePreferences();
+    }
+    Button LanguageTab(string text,string code,string tip,double width){
+        bool selected=code==L.Language;
+        var b=Btn(T(text,12.5,selected?Teal:Sub,selected),()=>SetLanguage(code),tip,
+            selected?White:Clear,selected?"#D2E0E5":Clear,27);
+        b.Width=width;b.Padding=M(0);b.Tag="6";
+        WindowChrome.SetIsHitTestVisibleInChrome(b,true);
+        return b;
+    }
     void BuildHeader(){
-        var header=G("a,*,a,a,a,a,a,a,a,a,a");
+        var header=G("*,a,a,a,a,a,a,a,a,a,a");
         header.Margin=new Thickness(26,0,9,0);
         var baseBar=At(screen,Box(header,White,0));
         baseBar.BorderThickness=new Thickness(0,0,0,1);baseBar.BorderBrush=B(Line);
         var title=T(L.AppName,21,Ink,true);title.FontWeight=FontWeights.Bold;title.Margin=M(11);
-        At(header,H(Mark(35),title,MarginOf(Rule(true),4,0,15,0),T(L.Subtitle,14,Sub)));
+        var brand=At(header,G("a,*"));
+        At(brand,H(Mark(35),title,MarginOf(Rule(true),4,0,15,0)));
+        At(brand,T(L.Subtitle,14,Sub),1);
         deviceLight=new Ellipse{Width=8,Height=8,Fill=B("#9CACBA"),Margin=new Thickness(2,0,9,0)};
         deviceStatus=T(L.Scanning,13,Sub,true);deviceStatus.MaxWidth=178;
-        probe=At(header,Btn(H(deviceLight,deviceStatus,MarginOf(I("refresh",15,Muted),10,0,0,0)),()=>Scan(false),L.ScanUsb),2);
-        At(header,Rule(true),3);
+        probe=At(header,Btn(H(deviceLight,deviceStatus,MarginOf(I("refresh",15,Muted),10,0,0,0)),()=>Scan(false),L.ScanUsb),1);
+        At(header,Rule(true),2);
+        chinese=LanguageTab("中文","zh-CN","切换到简体中文",46);
+        english=LanguageTab("EN","en","Switch to English",40);
+        var languages=At(header,Box(H(chinese,english),"#EAF0F3",8,null,3),3);
+        languages.VerticalAlignment=Centered;languages.Margin=M(5);
+        WindowChrome.SetIsHitTestVisibleInChrome(languages,true);
         sound=At(header,IconButton("sound",L.Sound,ToggleAudio,37,20),4);
         settings=At(header,IconButton("settings",L.Settings,SettingsDialog,37,20),5);
         At(header,MarginOf(Rule(true),11,0,10,0),6);
