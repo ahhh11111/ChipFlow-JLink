@@ -15,8 +15,8 @@ One executable includes both languages. It opens in Simplified Chinese on first 
 1. On 64-bit Windows 10 or 11, install the [SEGGER J-Link software package](https://www.segger.com/downloads/jlink/) and make sure .NET Framework 4.8 is available. Extract the ZIP and open **ChipFlow.exe**.
 2. Drop firmware files into the queue and arrange them in the order you will swap chips. **One row represents one chip.** To repeat an image, choose **Copy to next chip** in the row menu.
 3. Choose **One model** or **Per chip**. Click a model field for SEGGER’s native device selector or use **Quick search** to search the installed catalog. Check the interface, speed and BIN start address.
-4. Set **Cycles** in **Flash settings**. The default is 1. Check the models, files and order. To start partway through, select a row and click **Start at chip N** below the queue.
-5. Connect the starting chip and click **Start flashing**, or use the dialog already open for a custom start. Confirm the write. Wait for the removal prompt, then power down and swap chips following your fixture procedure. Restore power after the insertion prompt.
+4. Set **Cycles** in **Flash setup**. Choose a count (default 1) or **∞** for continuous operation. Check the files, models, order and probe, then connect the starting chip.
+5. Click **Start flashing** to start at the first chip. To start partway through, select a row and click **Flash from chip N**. **Both actions start immediately without a second prompt.** Wait for the removal prompt, then power down and swap chips following your fixture procedure. Restore power after the insertion prompt.
 
 > [!IMPORTANT]
 > **Auto-flash after swap** is on by default. ChipFlow monitors target [VTref](https://kb.segger.com/VTref) and cannot identify the physical chip. **Cycling power on the same chip can overwrite it with the next file.** If VTref is fixed or remains high during swaps, turn this option off and use **Chip swapped · Go** after each swap.
@@ -25,11 +25,15 @@ One executable includes both languages. It opens in Simplified Chinese on first 
 
 ## Repeat a sequence
 
-Enter 1 to 9999 cycles or click **− / +**. The workflow retains the count. Each cycle runs from the chosen starting row through the end of the queue. For example, starting at row 5 of 6 with two cycles programs four chips in the order **5 → 6 → 5 → 6**. A fresh swap is required between cycles. Programming stops after the last cycle.
+Enter 1 to 9999 cycles or select **∞** to keep going until stopped. Select it again to return to a finite count. The workflow retains the setting. Starting at row 5 of 6 with two cycles programs four chips in the order **5 → 6 → 5 → 6**. Swap chips between cycles, even for a single file.
 
 ## Pause and resume
 
-Use **Pause auto-flash** while waiting or **Pause after chip** during a write. Choose **Resume auto-flash**, then **Watch for swap** if the old chip is still in place. If you have already replaced it and checked the details, choose **Flash now**. To change the starting row, pause and select **… → Start here** on the desired row. Progress counts only successful writes within the new range.
+Use **Pause auto-flash** while waiting or **Pause after chip** during a write. Choose **Watch for swap** before removing the old chip. If you have already replaced it, check the details and choose **Chip swapped · Flash now** below the queue. To change the starting row, pause and select **… → Flash from here** on the desired row.
+
+## Automatic retries
+
+ChipFlow retries the same chip up to twice on connection failures or explicit programming or verification failures. Keep it connected during the countdown or select **Stop retries**. Power changes, a missing probe, timeouts and uncertain results stop the batch at the current row. A complete success receipt with matching contents counts once.
 
 ## Reuse your setup
 
@@ -38,13 +42,13 @@ Use **Pause auto-flash** while waiting or **Pause after chip** during a write. C
 | Run another batch of identical boards | Choose one model. The shared model locks after the first successful write. Start a new batch when the queue finishes. |
 | Assemble a product with several different MCUs | Assign models per row and set each BIN address separately. Switching modes preserves individual model selections. |
 | Reopen a workflow or transfer it to another PC | Edits update the current workflow in the library. To keep the original, choose **… → Duplicate workflow** first. Export an `.xflow` package, then import it on the other PC. |
-| Recover from a failed or interrupted write | ChipFlow preserves the current row and completed count. Inspect the chip before retrying. Restarting never triggers a write. |
+| Recover after retries stop or a write is interrupted | Inspect the chip and log before clicking **Retry chip**. A restart restores progress and waits for input. |
 
 Supported formats include HEX, BIN, ELF and S-Record over SWD or JTAG. The suggested BIN address comes from the first flash region in the installed catalog. Check your actual link address, especially with bootloaders or partitions.
 
 ## Validation
 
-The installed device catalog, native picker, USB probe enumeration, live target voltage readings and both desktop languages were tested on Windows. Power transitions and writes were tested with a simulated Commander process. **The complete physical swap and write sequence remains unverified.** Validate one board with known firmware before using a production batch.
+The installed device catalog, native picker, USB probe enumeration, target voltage and both languages were tested on Windows. Replays of real Commander output covered connection failure, successful programming and matching contents. Automatic retries and swaps used a test double. Verify the full sequence on your fixture before production.
 
 [Troubleshooting and logs](docs/guide.en.md#troubleshooting) · [Report an issue](https://github.com/ahhh11111/ChipFlow-JLink/issues/new/choose)
 

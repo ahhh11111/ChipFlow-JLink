@@ -30,18 +30,29 @@ namespace ChipFlow {
         // Swap detection and batch position
         public static string Cycles {get; private set;}
         public static string CycleHint {get; private set;}
+        public static string Unlimited {get; private set;}
+        public static string InfiniteLabel {get; private set;}
+        public static string LimitCycles {get; private set;}
+        public static string UnlimitedProgress {get; private set;}
+        public static string AlreadyMatches {get; private set;}
+        public static string RetryEta {get; private set;}
+        public static string RetryCount {get; private set;}
+        public static string RetryLink {get; private set;}
+        public static string RetryWrite {get; private set;}
+        public static string CancelRetry {get; private set;}
+        public static string RetryStopped {get; private set;}
+        public static string RetryLimit {get; private set;}
+        public static string RetryPending {get; private set;}
+        public static string RetryGuard {get; private set;}
+        public static string ResumeTip {get; private set;}
+        public static string DirectHint {get; private set;}
         public static string FewerCycles {get; private set;}
         public static string MoreCycles {get; private set;}
         public static string CycleDisplay {get; private set;}
-        public static string ConfirmChip {get; private set;}
-        public static string CycleSummary {get; private set;}
         public static string CyclesFinished {get; private set;}
         public static string RepeatInfo {get; private set;}
         public static string AutoSwap {get; private set;}
         public static string AutoHint {get; private set;}
-        public static string AutoNotice {get; private set;}
-        public static string ResumeHint {get; private set;}
-        public static string StartAtNotice {get; private set;}
         public static string StartHere {get; private set;}
         public static string StartSelected {get; private set;}
         public static string Skipped {get; private set;}
@@ -50,10 +61,8 @@ namespace ChipFlow {
         public static string PauseWatch {get; private set;}
         public static string PauseAfter {get; private set;}
         public static string WillPause {get; private set;}
-        public static string ResumeAuto {get; private set;}
         public static string Paused {get; private set;}
         public static string Pausing {get; private set;}
-        public static string ResumeTitle {get; private set;}
         public static string ResumeWatch {get; private set;}
         public static string FlashSwapped {get; private set;}
         public static string WaitOff {get; private set;}
@@ -139,7 +148,7 @@ namespace ChipFlow {
         public static string NoUsableProbe {get; private set;}
         public static string SelectSerial {get; private set;}
         public static string CheckUsb {get; private set;}
-        public static string ProbeReady {get; private set;}
+        public static string RetryPower {get; private set;}
         public static string ProbeChanged {get; private set;}
         public static string CannotCheckpoint {get; private set;}
         public static string Flash {get; private set;}
@@ -186,18 +195,8 @@ namespace ChipFlow {
         public static string CloseDialog {get; private set;}
         public static string Cancel {get; private set;}
         public static string GotIt {get; private set;}
-        public static string Firmware {get; private set;}
-        public static string TargetAddress {get; private set;}
         public static string LinkSpeed {get; private set;}
         public static string UsbProbe {get; private set;}
-        public static string FromFile {get; private set;}
-        public static string ConfirmChecklist {get; private set;}
-        public static string ResetAndRun {get; private set;}
-        public static string ResetAndHalt {get; private set;}
-        public static string StayConnected {get; private set;}
-        public static string RetryNumber {get; private set;}
-        public static string ConfirmNumber {get; private set;}
-        public static string ConfirmWrite {get; private set;}
         public static string Confirm {get; private set;}
         public static string MissingCatalog {get; private set;}
         public static string SpecifyCommander {get; private set;}
@@ -381,33 +380,42 @@ namespace ChipFlow {
 
             // Swap detection and batch position
             Cycles=Text("循环次数", "Cycles");
-            CycleHint=Text("每轮从起点烧到队尾，支持 1 到 9999 轮。进入下一轮前也要换片。", "Run from the starting row to the end 1–9999 times. Swap chips between all writes.");
+            CycleHint=Text("输入 1 到 9999 轮，或点 ∞ 无限循环。每次烧录成功后均需换片。", "Enter 1–9999 cycles or select ∞ to repeat until stopped. Swap chips after each success.");
+            Unlimited=Text("无限循环", "Repeat forever");
+            InfiniteLabel=Text("无限", "Unlimited");
+            LimitCycles=Text("关闭无限循环，恢复有限次数", "Return to a finite number of cycles");
+            UnlimitedProgress=Text("第 {0} 轮 · 无限循环", "Cycle {0} · Continuous");
+            AlreadyMatches=Text("内容已一致，跳过写入", "Contents already match. Write skipped.");
+            RetryEta=Text("{0} 秒后重试 · 第 {1:00} 片", "Retry in {0}s · Chip {1:00}");
+            RetryCount=Text("自动重试 {0}/{1} · {2} kHz", "Auto-retry {0}/{1} · {2} kHz");
+            RetryLink=Text("连接失败", "Connection failed");
+            RetryWrite=Text("写入未通过校验", "Write failed");
+            CancelRetry=Text("停止重试", "Stop retries");
+            RetryStopped=Text("已停止重试，停留在当前片。", "Retries stopped. Current chip retained.");
+            RetryLimit=Text("已达到自动重试上限，停留在当前片。", "Retry limit reached. Stopped on this chip.");
+            RetryPending=Text("待重试", "Retry");
+            RetryGuard=Text("请勿换片，正在检查供电和探针。", "Keep this chip connected. Checking power and probe.");
+            ResumeTip=Text("先开始检测，再断电换片。如果已经换好，请点队列下方的“已换片，立即烧录”。", "Start watching before removing the old chip. If already swapped, use the button below the queue.");
+            DirectHint=Text("点击后立即写入当前芯片。请先核对型号、固件和接线。", "Click to flash immediately. Check the model, firmware and wiring first.");
             FewerCycles=Text("减少一轮", "One fewer cycle");
             MoreCycles=Text("增加一轮", "One more cycle");
             CycleDisplay=Text("第 {0} / {1} 轮", "Cycle {0} / {1}");
-            CycleSummary=Text("队列 {0}   ×   {1} 轮   ·   共 {2} 片", "Queue {0}   ×   {1} cycles   ·   {2} chips in total");
-            ConfirmChip=Text("确认烧录第 {0:00} 片", "Flash chip {0:00}");
             CyclesFinished=Text("共完成 {0} 轮，已烧录 {1} 片。可取下最后一片。", "Completed {0} cycles and flashed {1} chips. Remove the last chip.");
             RepeatInfo=Text(" × {0} 轮", " × {0} cycles");
             AutoSwap=Text("换片后自动烧录", "Auto-flash after swap");
-            AutoHint=Text("监测目标板 VTref。稳定断电后再次稳定上电，自动烧录下一片。", "Watch target VTref. Stable power loss followed by stable power starts the next chip.");
-            AutoNotice=Text("之后按顺序自动烧录。请等提示再换片。VTref 断电再上电会触发下一片，同一芯片重新上电也可能被覆盖。", "Subsequent chips flash in order. Wait for the swap prompt. Cycling target power triggers the next write, even on the same chip.");
-            ResumeHint=Text("还没换片，请选“继续检测”，再断电换片。若已换好并核对型号和固件，点“已换片，烧录”立即写入。", "Choose “Watch for swap” before disconnecting the old chip. If the new chip is already in place, check the model and file, then choose “Flash now”.");
-            StartAtNotice=Text("从第 {0:00} 片重新计数。本批跳过前 {1} 片，按顺序烧录剩余 {2} 片。", "Start at chip {0:00}. Skip the first {1} and flash the remaining {2} in order.");
-            StartHere=Text("从这片开始", "Start here");
-            StartSelected=Text("从第 {0:00} 片开始", "Start at chip {0:00}");
+            AutoHint=Text("VTref 稳定断电、再上电后自动烧录下一片。同一片重新上电也会触发。", "A stable VTref drop and return starts the next write, even if the same chip is powered back on.");
+            StartHere=Text("从这片开始烧录", "Flash from here");
+            StartSelected=Text("从第 {0:00} 片开始烧录", "Flash from chip {0:00}");
             Skipped=Text("已跳过", "Skipped");
             PartialComplete=Text("本批烧录完成", "Batch complete");
             PartialCount=Text("已烧录 {0} 片   ·   跳过前 {1} 片", "Flashed {0}   ·   Skipped {1}");
             PauseWatch=Text("暂停自动烧录", "Pause auto-flash");
             PauseAfter=Text("本片后暂停", "Pause after chip");
             WillPause=Text("本片后将暂停", "Pause queued");
-            ResumeAuto=Text("继续自动烧录", "Resume auto-flash");
             Paused=Text("已暂停 · ", "Paused · ");
             Pausing=Text("正在暂停…", "Pausing…");
-            ResumeTitle=Text("继续烧录第 {0:00} 片", "Resume at chip {0:00}");
-            ResumeWatch=Text("继续检测", "Watch for swap");
-            FlashSwapped=Text("已换片，烧录", "Flash now");
+            ResumeWatch=Text("继续检测换片", "Watch for swap");
+            FlashSwapped=Text("已换片，立即烧录", "Chip swapped · Flash now");
             WaitOff=Text("请取下第 {0:00} 片", "Remove chip {0:00}");
             NextFile=Text("下一片   ·   ", "Next   ·   ");
             Settling=Text("正在确认第 {0:00} 片供电", "Checking power · Chip {0:00}");
@@ -491,7 +499,7 @@ namespace ChipFlow {
             NoUsableProbe=Text("未找到可用探针", "No available probe");
             SelectSerial=Text("检测到多个 USB 探针。请在设置中选择要使用的序列号。", "Multiple USB probes detected. Pick a serial number in Settings.");
             CheckUsb=Text("请检查探针连接及设置中的序列号，连接后点击顶部探针名称重新检测。", "Check the USB connection and the serial number in Settings. Click the probe name in the header to scan again.");
-            ProbeReady=Text("已识别 USB 探针，请再次点击开始。", "USB probe found. Click Start again to continue.");
+            RetryPower=Text("目标电压不足或已变化，已停止重试。请核对当前芯片和供电。", "Power changed. Retries stopped. Check the chip and supply.");
             ProbeChanged=Text("探针信息变化，请重新检测。", "Probe selection changed. Scan again.");
             CannotCheckpoint=Text("无法保存进度，未开始写入。请检查磁盘权限。", "Unable to save progress. The write did not start. Check folder permissions.");
             Flash=Text("烧录", "Flash");
@@ -538,18 +546,8 @@ namespace ChipFlow {
             CloseDialog=Text("关闭弹窗", "Close dialog");
             Cancel=Text("取消", "Cancel");
             GotIt=Text("知道了", "OK");
-            Firmware=Text("当前固件", "Firmware");
-            TargetAddress=Text("目标地址", "Address");
             LinkSpeed=Text("接口速度", "Interface");
             UsbProbe=Text("USB 探针", "USB probe");
-            FromFile=Text("由文件指定", "From file");
-            ConfirmChecklist=Text("请核对固件、型号和接线。确认后会写入当前芯片", "Check the file, model and wiring. This will write the connected chip");
-            ResetAndRun=Text("并复位运行。", ", reset it and start the program. ");
-            ResetAndHalt=Text("，复位后保持暂停。", ", reset it and leave it halted. ");
-            StayConnected=Text("烧录期间请勿拔插。", "Keep the chip connected until the write finishes.");
-            RetryNumber=Text("重试第 {0} 片", "Retry chip {0}");
-            ConfirmNumber=Text("确认烧录第 {0} 片   /   共 {1} 片", "Flash chip {0} of {1}");
-            ConfirmWrite=Text("确认烧录", "Flash now");
             Confirm=Text("确定", "OK");
             MissingCatalog=Text("未读取到 J-Link 型号库", "Device catalog unavailable");
             SpecifyCommander=Text("请在设置中选择 SEGGER 安装目录下的 JLink.exe，然后重新检测。", "Select JLink.exe from your SEGGER installation in Settings and scan again.");
@@ -667,7 +665,7 @@ namespace ChipFlow {
             New=Text("新建", "New");
             NewHint=Text("新建流程   Ctrl+N", "New workflow   Ctrl+N");
             WorkflowActions=Text("更多流程操作", "Workflow actions");
-            FlashSettings=Text("烧录配置", "Flash settings");
+            FlashSettings=Text("烧录配置", "Flash setup");
             SharedHint=Text("每片使用同一型号", "Use one model for the whole batch");
             SeparateHint=Text("为每一项单独选择型号", "Choose a model for each chip");
             QuickSearch=Text("快速查找", "Quick search");

@@ -6,7 +6,7 @@
 
 Use 64-bit Windows 10 or 11 with .NET Framework 4.8. Install the [SEGGER J-Link software and driver package](https://www.segger.com/downloads/jlink/). Extract the release ZIP and open **ChipFlow.exe**. On first launch the interface is in Simplified Chinese. Click **EN** in the top-right corner to switch to English immediately. Select **中文** to switch back. ChipFlow remembers your choice on this PC.
 
-Switching languages preserves the queue, selection and swap progress. Filenames, workflow names and historical logs keep their original text. Language controls are disabled during file transfers, programming and swap detection.
+Switching languages preserves the queue, selection and swap progress. Filenames, workflow names and historical logs keep their original text. Language controls are disabled during file transfers, programming, retry countdowns and swap detection.
 
 A probe name in the header means the probe was found on USB. Check target power and wiring separately. Click the probe name to rescan. If several probes are connected, choose the correct serial number in **Settings**.
 
@@ -34,13 +34,15 @@ The default interface is SWD at 4000 kHz. JTAG is also supported. **Run after fl
 
 ## Choose a starting chip
 
+**Flashing starts immediately without a second prompt.** Check the file, model, address, interface, probe and cycle settings first. Keep power and connections stable during writes.
+
 - For a full batch, connect the first chip following your fixture procedure and click **Start flashing**.
-- To start partway through, connect the intended chip, select its row and click **Start at chip N** below the queue. You can also choose **… → Start here** on a row. Selecting a row alone leaves the starting point unchanged.
-- Check the file, model, address, interface and probe. Click **Flash now** to start. Cancelling preserves existing progress. Keep power and connections stable during writes.
+- To start partway through, connect the intended chip, select its row and click **Flash from chip N** below the queue. You can also choose **… → Flash from here** on a row. Selecting a row alone leaves the starting point unchanged.
+- If you plug in the probe after opening ChipFlow, starting a write scans for it again. If several probes are connected, select one in Settings.
 
 ## Cycles
 
-In **Flash settings**, enter a value under **Cycles** or use **− / +** or the up and down arrow keys. Values range from 1 to 9999. The default is 1, including for older workflows. Each workflow and its exported package retain the count.
+In **Flash setup**, enter 1 to 9999 under **Cycles** or use **− / +** or the up and down arrow keys. The default is 1. Select **∞** for **Unlimited**. Select it again to return to the previous finite count. The workflow and its exported package retain the setting. Older workflows set to 9999 still stop at 9999.
 
 | Queue | Starting row | Cycles | Order | Total chips |
 | --- | --- | --- | --- | --- |
@@ -48,11 +50,21 @@ In **Flash settings**, enter a value under **Cycles** or use **− / +** or the 
 | A, B, C | 2 | 2 | B → C → B → C | 4 |
 | A | 1 | 3 | A → A → A | 3 |
 
-Each cycle starts at the chosen row and skips all earlier rows. Check the range, cycles and total in the confirmation dialog. During a batch, the count is locked. The status panel shows the current cycle and the number of chips programmed across all cycles. End the batch before changing the count.
+Each cycle starts at the chosen row and skips earlier rows. The status panel shows the current cycle and total completed chips. In continuous mode the total reads **∞** and the bar shows progress through the current cycle. Toggle **∞** while paused to change modes. The finite count will be at least the current cycle. After 9999 cycles, pause and use **End batch** to stop. End the batch before editing the number.
 
-**Swap chips between cycles**, even for a single firmware file. In automatic mode, the app waits for a fresh power drop and stable return. In manual mode, it waits for **Chip swapped · Go**. Programming stops after the last cycle. A failed write stays on the same chip and cycle until it succeeds. Restarting restores the cycle and position and waits for your input.
+**Swap chips between cycles**, even for a single file. Automatic mode waits for a fresh power drop and stable return. Manual mode waits for **Chip swapped · Go**. A finite batch stops after its last cycle. You can pause continuous operation and end the batch at any time.
 
 ![Two cycles starting at row 05. After the first two chips, swap before returning to row 05.](images/cycles.en.png)
+
+## Automatic retries
+
+If connection fails before downloading or Commander reports an explicit programming or verification failure, ChipFlow retries the same chip up to twice. The delays are about 2 and 3 seconds. Keep the chip connected during the countdown. Click **Stop retries** or open the log to cancel a pending retry.
+
+![The countdown shows the chip, retry number and temporary speed.](images/retry.en.png)
+
+- SWD retries cap the speed at 4000 kHz and then 1000 kHz. A lower speed stays unchanged. JTAG keeps its speed. The next chip uses the original workflow settings.
+- The batch stops after both retries fail, or if power changes, the probe disappears, the command times out, protection is reported or the result is uncertain. Check the chip and log before clicking **Retry chip**. Closing the app cancels a pending countdown.
+- Only a complete success receipt advances the queue. If all reported banks say `Contents already match`, the log records the skipped write and the chip counts once. Probe cache compatibility warnings stay in the log.
 
 ## Detect swaps
 
@@ -74,9 +86,9 @@ ChipFlow uses [ShowHWStatus](https://kb.segger.com/J-Link_Commander#ShowHWStatus
 ## Pause and resume
 
 - Use **Pause auto-flash** while waiting or **Pause after chip** during programming. Opening the log while monitoring also pauses detection.
-- Click **Resume auto-flash**. Choose **Watch for swap** before removing the old chip. If the next chip is already in place, check the details and choose **Flash now** to start it immediately. Subsequent swaps are automatic.
-- To change the starting point, pause and choose **… → Start here** on the intended row. Earlier rows are marked **Skipped**. For one cycle, starting at chip five of six gives a final count of 2/2.
-- After a failed or uncertain write, inspect the chip and log before retrying. Restarting the app restores progress and waits for input. To reorder the queue, use **End batch** while paused or after a failure. Firmware copies and logs are retained.
+- Choose **Watch for swap** before removing the old chip. If the next chip is already in place, check the details and choose **Chip swapped · Flash now** below the queue. Subsequent swaps are automatic.
+- To change the starting point, pause and choose **… → Flash from here**. This starts the selected chip immediately and resets the count. Earlier rows are marked **Skipped**. For one cycle, starting at chip five of six gives a final count of 2/2.
+- Restarting restores progress and waits for input. To reorder the queue, use **End batch** while paused or after a failure. Firmware copies and logs are retained.
 
 ![Starting at chip 05 in a six-chip queue gives a final count of two flashed chips.](images/partial.en.png)
 
@@ -106,11 +118,11 @@ Changes to the queue, models, BIN addresses, interface, speed and run options up
 | Symptom | What to check |
 | --- | --- |
 | Missing SEGGER tools | Select `JLink.exe` in Settings. Keep the full installation together, including its matching `JLink_x64.dll` and GUI tools. |
-| Still asked to remove the previous chip | Check VTref below the queue. If the new chip is already in place, pause, verify the chip and use **Resume auto-flash → Flash now**. Use manual confirmation if VTref never drops. |
+| Still asked to remove the previous chip | Check VTref below the queue. If the new chip is in place, pause, verify the chip and use **Chip swapped · Flash now**. Use manual mode if VTref never drops. |
 | Connection failed | Check target power, VTref, wiring, chip model, interface, probe serial number and speed. Close other debuggers using the probe. |
 | Write unconfirmed | Open **Flash log**. Check the Commander exit status and full output, then inspect the chip before retrying. The default timeout is 180 seconds and can be adjusted in Settings. A timeout stops Commander and may leave the chip partially written. |
 | Sharing logs | **Open log folder** shows daily logs. Remove serial numbers, filenames, local paths and sensitive firmware details before reporting an issue. |
 
-Programming uses [SEGGER Commander’s LoadFile command](https://kb.segger.com/J-Link_Commander#LoadFile) and its default verification. ChipFlow does not issue a separate full-chip erase. Validate a test board first if bootloader, calibration or other data must be preserved. Tests included real catalog, probe and voltage reads. Power transitions and writes used a test double. The complete physical swap and programming sequence remains unverified.
+Programming uses [SEGGER Commander’s LoadFile command](https://kb.segger.com/J-Link_Commander#LoadFile) and its default verification. ChipFlow does not issue a separate full-chip erase. Validate a test board first if bootloader, calibration or other data must be preserved. Tests included real catalog, probe and voltage reads. Real logs were replayed to check write results. Automatic retries and power transitions used a test double. Validate the full sequence on your fixture.
 
 Shortcuts include `Ctrl+I` to add files, `Ctrl+O` for the library, `Ctrl+N` for a new workflow and `Ctrl+L` for the log. With the queue focused, use `Alt+↑/↓` to reorder and `Delete` to remove a row.

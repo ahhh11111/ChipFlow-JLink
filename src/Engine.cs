@@ -93,7 +93,18 @@ namespace ChipFlow {
     }
 
     public class CmdResult {public int Exit;public string Output="";public bool TimedOut;}
-    public class Result {public bool Ok;public string Message="",Raw="",Serial="";}
+    public class Result {
+        public bool Ok, CanRetry;
+        public int SupplyMv;
+        public string Message="",Raw="",Serial="";
+    }
+    public static class RetryPolicy {
+        public const int Limit=2;
+        public static int Speed(Plan plan,int retry){
+            if(plan.Port!="SWD" || retry==0)return plan.Speed;
+            return Math.Min(plan.Speed,retry==1?4000:1000);
+        }
+    }
 
     public sealed class Commander {
         readonly Store store;
@@ -194,22 +205,35 @@ namespace ChipFlow {
             string output=r.Output.Replace("\r","");
             var result=new Result{Raw=output.Trim()+"\nExit code = "+r.Exit};
             if(r.TimedOut){ result.Message=L.Timeout;return result;}
-            bool error=Regex.IsMatch(output,@"(?im)(^\s*(?:\*+\s*)?(?:J-Link:\s*)?(?:Error\b|Failed\b)|\b(?:cannot |could not |unable to |unspecified error|unknown command|verification failed|failed to |programming failed|download failed|verify failed|does not match|not found|compare failed|no device found|flash download has failed))");
-            if(r.Exit!=0 || error){
-                if(Regex.IsMatch(output,@"(?i)(?:VTref\s*=\s*0\.0{1,3}V|voltage too low|target voltage.*low)"))result.Message=L.LowVoltage;
-                else if(Regex.IsMatch(output,@"(?i)(?:cannot connect|could not connect|failed to connect|no device found|unable to connect)"))result.Message=L.LinkFailed;
-                else if(Regex.IsMatch(output,@"(?i)(?:verify|verification|compare)"))result.Message=L.VerifyFailed;
-                else result.Message=L.CommanderError;
+            // Some probes print a cache-support disclaimer even for a verified write.
+            // Exclude that sentence only. Warnings can still contain real flash errors.
+            string diagnostics=Regex.Replace(output,@"(?im)^([ \t]*WARNING:[^\n]*\bI/D-cache correctly\.) Proper debugging functionality cannot be guaranteed if cache is enabled\.?[ \t]*$","$1");
+            bool link=Regex.IsMatch(diagnostics,@"(?i)\b(?:(?:cannot|could not|failed to|unable to) connect|no device found|could not find core in coresight setup)\b");
+            bool verify=Regex.IsMatch(diagnostics,@"(?i)\b(?:(?:verification|verify|compare|programming|download)(?: has)? failed|failed to (?:verify|program|download)|does not match|verification error)\b");
+            bool low=Regex.IsMatch(diagnostics,@"(?i)(?:VTref\s*=\s*0\.0{1,3}V|voltage too low|target voltage.*low)");
+            bool error=Regex.IsMatch(diagnostics,@"(?im)(^[ \t]*(?:\*+[ \t]*)?(?:J-Link:[ \t]*)?(?:Error\b|Failed\b)|\b(?:cannot |could not |unable to |unspecified error|unknown command|failed to |not found|connection lost|flash download has failed))");
+            var segment=Regex.Match(output,@"(?ims)^J-Link>[ \t]*LoadFile[ \t]+image\.[a-z0-9]+[^\n]*\n(.*?)(?=^J-Link>|\z)");
+            string load=segment.Groups[1].Value;
+            var download=Regex.Match(load,@"(?im)^[ \t]*Downloading file\b");
+            bool ok=Regex.IsMatch(load.Substring(download.Index+download.Length),@"(?im)^[ \t]*O\.K\.[ \t]*$");
+            if(r.Exit!=0 || low || link || verify || error){
+                result.Message=low?L.LowVoltage:verify?L.VerifyFailed:link?L.LinkFailed:L.CommanderError;
+                // Never repeat an interrupted command, a protected operation, or a
+                // successful LoadFile whose post-reset or exit status is uncertain.
+                bool beforeLoad=link && !Regex.IsMatch(output,@"(?i)\b(?:LoadFile|Downloading file|Flash download|program & verify)\b");
+                bool rejected=download.Success && !ok && Regex.IsMatch(load,@"(?i)\b(?:verification failed|verify failed|programming failed|failed to verify)\b");
+                bool unsafeState=Regex.IsMatch(output,@"(?i)\b(?:protected|protection|locked|unlock|secured|denied|timed out|timeout|connection lost|erase failed|invalid address|out of range)\b");
+                result.CanRetry=r.Exit!=0 && !low && !unsafeState && (beforeLoad || rejected) &&
+                    Regex.IsMatch(output,@"(?im)^Script processing completed\b");
                 return result;
             }
-            // Require an explicit successful LoadFile, followed by the end of the script.
-            var segment=Regex.Match(output,@"(?ims)J-Link>\s*LoadFile\s+image\.[a-z0-9]+[^\n]*\n(.*?)(?=J-Link>)");
-            if(!segment.Success || !Regex.IsMatch(segment.Groups[1].Value,@"(?i)Downloading file") ||
-                !Regex.IsMatch(segment.Groups[1].Value,@"(?im)O\.K\.\s*$") ||
-                !Regex.IsMatch(output.Substring(segment.Index+segment.Length),@"(?is)J-Link>\s*Exit\b.*Script processing completed")){
+            if(!download.Success || !ok ||
+                !Regex.IsMatch(output.Substring(segment.Index+segment.Length),@"(?ims)^J-Link>[ \t]*Exit[ \t]*\n\s*Script processing completed\b")){
                 result.Message=L.NoSuccessReceipt;return result;
             }
-            result.Ok=true;result.Message=L.WriteSuccess;return result;
+            var banks=Regex.Matches(load,@"(?im)^[ \t]*J-Link: Flash download: Bank\b[^\n]*");
+            bool matched=banks.Count>0 && banks.Cast<Match>().All(b=>Regex.IsMatch(b.Value,@"(?i)Skipped\.\s*Contents already match\b"));
+            result.Ok=true;result.Message=matched?L.AlreadyMatches:L.WriteSuccess;return result;
         }
         public Result Run(Library db,Plan plan,Firmware f,string serial,int timeout,int? expectedMv=null){
             string issue=db.Issue(plan,f);
@@ -231,13 +255,15 @@ namespace ChipFlow {
                 using(var locked=File.Open(copy,FileMode.Open,FileAccess.Read,FileShare.Read)){
                     if(locked.Length!=f.Length || Disk.Digest(locked)!=f.Hash)throw new InvalidDataException(L.ChangedDigest);
                     // Check again after file staging so a stale voltage sample cannot trigger a write.
+                    int supply=0;
                     if(expectedMv.HasValue){
                         using(var meter=new ProbeVoltage(store,db.Path,probe.Serial)){
-                            if(!SwapDetector.Powered(meter.Read(),expectedMv.Value))throw new IOException(L.VoltageChanged);
+                            supply=meter.Read();
+                            if(!SwapDetector.Powered(supply,expectedMv.Value))throw new IOException(L.VoltageChanged);
                         }
                     }
                     var r=Interpret(Execute(db.Path,dir,args,Math.Max(30,Math.Min(timeout,1800))));
-                    r.Raw=summary+"\n"+args+"\n"+r.Raw;r.Serial=probe.Serial;
+                    r.Raw=summary+"\n"+args+"\n"+r.Raw;r.Serial=probe.Serial;r.SupplyMv=supply;
                     return r;
                 }
             }finally{Cleanup(dir,image);}

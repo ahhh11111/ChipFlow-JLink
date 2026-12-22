@@ -13,7 +13,7 @@ namespace ChipFlow {
  public partial class MainShell {
     ListBox queue;
     TextBlock queueCount,summary;
-    Button addFiles,clear,moveUp,moveDown,remove,startHere;
+    Button addFiles,clear,moveUp,moveDown,remove,startHere,flashSwapped;
     Border queueFrame;
     Grid empty,listArea;
     Rectangle dashed;
@@ -98,6 +98,11 @@ namespace ChipFlow {
         summary=At(tools,T(L.DragHint,12,Muted));summary.Margin=M(5);
         startHere=At(tools,ButtonText(L.StartHere,()=>StartAt(S.Selected),"play","accent",32));
         startHere.HorizontalAlignment=LeftSide;
+        flashSwapped=At(tools,ButtonText(L.FlashSwapped,()=>{
+            if(S.State==Phase.Swap && pref.AutoSwap)WithProbe(()=>WriteCurrent());
+        },"play","accent",32));
+        flashSwapped.HorizontalAlignment=LeftSide;flashSwapped.ToolTip=L.DirectHint;
+        startHere.ToolTip=L.DirectHint;
         moveUp=At(tools,IconButton("up",L.UpHint,()=>Move(S.Selected,S.Selected-1),32,16),1);
         moveDown=At(tools,IconButton("down",L.DownHint,()=>Move(S.Selected,S.Selected+1),32,16),2);
         remove=At(tools,IconButton("remove",L.RemoveHint,()=>RemoveAt(S.Selected),32,16),3);
@@ -194,8 +199,11 @@ namespace ChipFlow {
             startHere.Content=H(MarginOf(I("play",14,Teal),0,0,7,0),T(caption,13,Teal,true));
             AutomationProperties.SetName(startHere,caption);
         }
-        summary.Visibility=canStart?Off:On;
-        summary.Text=Monitoring?VoltageStatus():S.Locked?L.OrderLocked:L.OrderHint;
+        bool swapped=S.State==Phase.Swap && pref.AutoSwap && !Frozen && db.Issue(P,S.Current)=="";
+        flashSwapped.Visibility=swapped?On:Off;
+        flashSwapped.IsEnabled=swapped && !reading && DateTime.UtcNow>=nextAllowed;
+        summary.Visibility=canStart || swapped?Off:On;
+        summary.Text=Retrying?L.RetryGuard:Monitoring?VoltageStatus():S.Locked?L.OrderLocked:L.OrderHint;
     }
     void RefreshQueue(){
         bool any=P.Items.Count!=0;
@@ -244,6 +252,7 @@ namespace ChipFlow {
         Border status;
         if(i<S.First)status=TagText(L.Skipped,Muted,"#F1F3F5");
         else if(i<S.Index)status=TagText(L.Done,Teal,"#DBF5E9");
+        else if(current && Retrying)status=TagText(L.RetryPending,Orange,"#FFF0D4");
         else if(current && S.Busy)status=TagText(L.Writing,Teal,"#CEF4EC");
         else if(current && S.State==Phase.Failed)status=TagText(L.Failed,Red,"#FDE8E7");
         else if(current && S.State==Phase.Swap)status=TagText(L.Swap,Orange,"#FFF0D4");

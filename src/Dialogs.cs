@@ -14,6 +14,7 @@ namespace ChipFlow {
  public partial class MainShell {
     void Dialog(string title,FrameworkElement body,double width,params Button[] actions){
         if(Monitoring)PauseMonitor();
+        if(Retrying)StopRetry();
         cover.Children.Clear();cover.Visibility=On;cover.Background=B("#68112632");
         screen.IsHitTestVisible=false;
         var frame=G("*","a,a,a");frame.Margin=new Thickness(24,18,24,22);
@@ -41,40 +42,6 @@ namespace ChipFlow {
     }
     void Ask(string title,string text,string action,Action yes){
         Dialog(title,Para(text,14),442,Cancel(),ButtonText(action,()=>{HideDialog();yes();},null,"main"));
-    }
-    void ConfirmWrite(int? from=null,bool resume=false){
-        int row=from??S.Index;
-        var f=P.Items[row];var p=db.Choose(PreferredSerial);
-        if(f==null || p==null || S.Busy)return;
-        var info=G("94,*","36,34,34,34,34");
-        string[] labels={L.Firmware,L.ChipModel,L.TargetAddress,L.LinkSpeed,L.UsbProbe};
-        string[] values={f.Name,P.Device(f),f.Binary?db.Address(P,f):L.FromFile,P.Port+"   ·   "+P.Speed+" kHz",p.ToString()};
-        for(int i=0;i<5;i++){
-            At(info,T(labels[i],13,Muted),0,i);
-            var value=At(info,T(values[i],14,Ink,true),1,i);value.ToolTip=values[i];
-        }
-        var preview=Box(info,"#F3F7F8",10);preview.Padding=M(15,10);
-        string note=resume?L.ResumeHint:L.ConfirmChecklist+(P.Run?L.ResetAndRun:L.ResetAndHalt)+L.StayConnected;
-        int first=from??S.First;
-        var body=V(preview);
-        if(P.Cycles>1){
-            string range=(first+1).ToString("00");
-            if(first+1<P.Items.Count)range+="–"+P.Items.Count.ToString("00");
-            string cycles=String.Format(L.CycleSummary,range,P.Cycles,(P.Items.Count-first)*P.Cycles);
-            if(!from.HasValue && S.Locked)cycles=String.Format(L.CycleDisplay,S.Cycle,P.Cycles)+"  ·  "+cycles;
-            var detail=Para(cycles,13.5,Teal);detail.FontWeight=FontWeights.SemiBold;
-            body.Children.Add(MarginOf(detail,0,12,0,0));
-        }else if(from.HasValue && (row>0 || S.Locked)){
-            note=String.Format(L.StartAtNotice,row+1,row,P.Items.Count-row)+"\n"+note;
-        }
-        if(pref.AutoSwap && (resume || (from.HasValue?P.Cycles>1 || row+1<P.Items.Count:S.HasNext)))note+="\n"+L.AutoNotice;
-        string title=resume?String.Format(L.ResumeTitle,row+1):!from.HasValue && S.State==Phase.Failed?
-            String.Format(L.RetryNumber,row+1):first>0 || P.Cycles>1?String.Format(L.ConfirmChip,row+1):
-            String.Format(L.ConfirmNumber,row+1,P.Items.Count);
-        var watch=resume?ButtonText(L.ResumeWatch,()=>{HideDialog();BeginMonitoring();},"swap","accent"):null;
-        body.Children.Add(MarginOf(Para(note,14,Sub),0,12,0,0));
-        Dialog(title,body,538,Cancel(),watch,
-            ButtonText(resume?L.FlashSwapped:L.ConfirmWrite,()=>{HideDialog();WriteCurrent(from);},"play","main"));
     }
     void ChooseList(string title,string[] items,int current,Action<int> accept){
         var list=new ListBox{Height=Math.Min(384,items.Length*41+1)};

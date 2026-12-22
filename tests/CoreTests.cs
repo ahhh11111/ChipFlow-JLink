@@ -70,6 +70,20 @@ class CoreTests {
         Throws(()=>new Session{Plan=plan,Cycle=1,State=Phase.Completed,Index=1}.Check(),"early loop completion rejected");
         var package=Path.Combine(store.Root,"cycles.xflow");store.Export(plan,package);
         Check(store.Import(package).Cycles==2,"cycling survives workflow package round trip");
+        plan.RepeatForever=true;
+        var forever=new Session{Plan=plan,Cycle=Int32.MaxValue,State=Phase.Swap};
+        forever.Check();forever.Start();forever.Finish(true,"");forever.Check();
+        Check(forever.Cycle==(long)Int32.MaxValue+1 && forever.Done==Int32.MaxValue && forever.HasNext &&
+            !forever.Total.HasValue && forever.State==Phase.Swap,"infinite loop uses 64-bit progress with no finite stop");
+        forever.Start();forever.Finish(false,"failed");store.Persist(forever);
+        var restored=Disk.Read<Session>(store.SessionPath);restored.Check();
+        Check(restored.Plan.RepeatForever && restored.State==Phase.Failed && restored.HasNext &&
+            restored.Done==Int32.MaxValue && restored.Cycle==forever.Cycle,"infinite loop retains failed position after restart");
+        Throws(()=>new Session{Plan=plan,Cycle=2,State=Phase.Completed,Index=1}.Check(),"continuous mode cannot have a finite completion");
+        store.Export(plan,package);var imported=store.Import(package);
+        Check(imported.RepeatForever && imported.Cycles==2,"infinite setting and previous cycle count round-trip in package");
+        forever.Reset();forever.Start();forever.Finish(true,"");
+        Check(forever.Cycle==2 && forever.Done==1 && forever.State==Phase.Swap && forever.HasNext,"single-row infinite still requires the next physical swap");
     }
     static void SwapChecks(Plan plan){
         var partial=new Session{Plan=plan.Clone()};
@@ -234,6 +248,26 @@ class CoreTests {
             s.Reset();Check(s.State==Phase.Idle && s.Index==0,"reuse without stale progress");
             string good="J-Link Commander will now exit on Error\r\nJ-Link>LoadFile image.bin 0x08002000\r\nDownloading file [image.bin]...\r\nJ-Link: Flash download: Bank 0 skipped. Contents already match\r\nO.K.\r\nJ-Link>r\r\nJ-Link>g\r\nJ-Link>Exit\r\nScript processing completed.";
             Check(Commander.Interpret(new CmdResult{Output=good}).Ok,"valid success receipt");
+            const string warning="WARNING: This probe does not handle I/D-cache correctly. Proper debugging functionality cannot be guaranteed if cache is enabled\n";
+            const string connect="Error occurred: Could not connect to the target device.\nScript processing completed.\n";
+            Func<string,Result> failure=output=>Commander.Interpret(new CmdResult{Output=output,Exit=1});
+            var same=Commander.Interpret(new CmdResult{Output=warning+good});
+            Check(same.Ok && same.Message==L.AlreadyMatches && !same.CanRetry && same.Raw.Contains(warning),"cache warning plus identical contents is successful, warning retained");
+            var programmed=good.Replace("skipped. Contents already match","1 range affected\nJ-Link: Flash download: Program & Verify speed: 500 KB/s");
+            Check(Commander.Interpret(new CmdResult{Output=warning+programmed}).Message==L.WriteSuccess,"cache warning plus Program & Verify is a successful write");
+            Check(!Commander.Interpret(new CmdResult{Output=warning+"WARNING: Cannot program device\n"+good}).Ok,"independent failure remains fatal beside a cache warning");
+            Check(!Commander.Interpret(new CmdResult{Output=warning+good.Replace("O.K.","Not O.K.")}).Ok,"only standalone OK is a receipt");
+            Check(!Commander.Interpret(new CmdResult{Output=good.Replace("O.K.","").Replace("Downloading file","O.K.\nDownloading file")}).Ok,"a receipt before the download is unrelated");
+            Check(!failure(connect.Replace("Script processing completed.","")).CanRetry,"truncated failing script cannot trigger a retry");
+            Check(!Commander.Interpret(new CmdResult{Output=warning+good.Replace("Script processing completed.","")}).Ok,"no success without exit receipt");
+            Check(failure(connect).CanRetry && failure(connect).Message==L.LinkFailed,"target connect failure allows automatic retry");
+            Check(!failure("VTref=0.000V\n"+connect).CanRetry && !failure("Device locked\n"+connect).CanRetry,"no retry with lost power or locked device");
+            Check(!failure(programmed+"\n"+connect).CanRetry,"post-write failure never retries a successful LoadFile");
+            string rejected=good.Replace("O.K.","Error: verification failed");
+            Check(failure(rejected).CanRetry && failure(rejected).Message==L.VerifyFailed,"explicit verification failure allows supervised retry");
+            Check(!failure("Flash protected\n"+rejected).CanRetry && !failure(good.Replace("O.K.","")).CanRetry &&
+                !Commander.Interpret(new CmdResult{Output=connect,Exit=1,TimedOut=true}).CanRetry,"protected, ambiguous and timed out commands never retry");
+            Check(RetryPolicy.Speed(new Plan{Speed=500},2)==500 && RetryPolicy.Speed(new Plan{Speed=8000,Port="JTAG"},2)==8000,"retry never raises clock or changes JTAG speed");
             Check(!Commander.Interpret(new CmdResult{Output=good,Exit=-1}).Ok,"nonzero exit overrides receipt");
             Check(!Commander.Interpret(new CmdResult{Output=good.Replace("O.K.","")}).Ok,"missing receipt");
             Check(!Commander.Interpret(new CmdResult{Output=good.Replace("O.K.","Error: verification failed\nO.K.")}).Ok,"verify error overrides receipt");

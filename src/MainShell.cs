@@ -16,8 +16,8 @@ using System.Windows.Automation;
 
 [assembly: AssemblyTitle(ChipFlow.L.ProgramDescription)]
 [assembly: AssemblyProduct(ChipFlow.L.Product)]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 namespace ChipFlow {
  public partial class MainShell : Art {
     readonly Store store;
@@ -27,7 +27,7 @@ namespace ChipFlow {
     Preferences pref=new Preferences();
     Library db=new Library();
     bool reading, importing, painting;
-    bool Frozen {get{return S.Busy || importing || Monitoring;}}
+    bool Frozen {get{return S.Busy || importing || Monitoring || Retrying;}}
     string openWarning="";
     Grid root,screen,cover,stage;
     Border backdrop,windowOutline;
@@ -39,7 +39,7 @@ namespace ChipFlow {
     Grid config,footer;
     TextBox address,cycleInput;
     TextBlock cycleProgress;
-    Button cycleMinus,cyclePlus;
+    Button cycleMinus,cyclePlus,cycleForever;
     TextBlock modelLabel,addressLabel,addrHint,statusTitle,statusNote,progressNumber,progressTotal;
     Border stateIcon,barValue;
     Grid progressBar;
@@ -67,7 +67,7 @@ namespace ChipFlow {
                 var shell=new MainShell(new Store(dir));
                 app.DispatcherUnhandledException+=(s,e)=>{
                     shell.pauseAfterChip=true;
-                    shell.PauseMonitor();
+                    shell.PauseMonitor();shell.StopRetry();
                     shell.Log(L.Fault+e.Exception.Message,e.Exception.ToString());
                     MessageBox.Show(shell,e.Exception.Message,L.OperationFailed,MessageBoxButton.OK,MessageBoxImage.Warning);
                     e.Handled=true;
@@ -129,7 +129,7 @@ namespace ChipFlow {
         };
         Closing+=(s,e)=>{
             if(S.Busy || importing){e.Cancel=true;Log(L.WaitToClose);return;}
-            closing=true;PauseMonitor();
+            closing=true;PauseMonitor();StopRetry();
             if(!Remember(false)){
                 e.Cancel=MessageBox.Show(this,L.QuitUnsaved,L.AppName,MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes;
                 if(e.Cancel){closing=false;RefreshAll();}
@@ -215,7 +215,7 @@ namespace ChipFlow {
         config.Margin=new Thickness(21,13,21,7);
         At(parent,Card(config),2);
         var heading=At(config,G("*,a"));
-        At(heading,H(MarginOf(I("config",19,Teal,1.9),0,0,9,0),T(L.FlashSettings,16,Ink,true)));
+        At(heading,H(MarginOf(I("config",18,Teal,1.9),0,0,6,0),T(L.FlashSettings,16,Ink,true)));
         At(heading,CyclePicker(),1);
         var modes=G("*,*");
         global=At(modes,Btn(null,()=>Mode(false),L.SharedHint,Clear,null,32));

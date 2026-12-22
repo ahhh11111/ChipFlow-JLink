@@ -103,8 +103,7 @@ namespace ChipFlow {
         Press(L.English?chinese:english);
         Require(P.Cycles==2 && cycleInput.Text=="2" && cycleProgress.Visibility==On,"language switch preserves cycle count");
         Press(L.English?chinese:english);
-        queue.SelectedIndex=4;Press(startHere);Snap("cycle-confirm");
-        Press(LastAction());
+        queue.SelectedIndex=4;Press(startHere);
         Require(S.Busy && !cycleInput.IsEnabled && !cycleMinus.IsEnabled && !cyclePlus.IsEnabled,"cycle controls locked during write");
         await WaitUntil(()=>Monitoring && S.Done==1);
         Require(S.Index==5 && S.Cycle==1 && S.Total==4 && !cycleInput.IsEnabled,"two-row range has four total writes");
@@ -125,7 +124,7 @@ namespace ChipFlow {
         Require(rows.Length==4 && rows[0].Contains("image.bin") && rows[1].Contains("image.hex") &&
             rows[0]==rows[2] && rows[1]==rows[3] && !Monitoring && S.Total==4 && S.Done==4,"exact BIN HEX BIN HEX order and final stop");
         Snap("cycles-complete");Press(go);Press(autoSwitch);
-        queue.SelectedIndex=5;Press(startHere);Press(LastAction());
+        queue.SelectedIndex=5;Press(startHere);
         await WaitUntil(()=>S.State==Phase.Swap && go.IsEnabled);
         Require(S.Cycle==2 && S.Index==5 && S.Done==1 && !Monitoring && !cycleInput.IsEnabled &&
             (File.ReadAllLines(log).Length-baseline)==5,"manual mode requires swap at one-row boundary");
@@ -134,12 +133,83 @@ namespace ChipFlow {
         Press(autoSwitch);Press(cycleMinus);
         Require(P.Cycles==1 && S.State==Phase.Idle && S.Cycle==1 && S.Done==0,"editing cycles clears previous completion");
     }
+    async Task CheckContinuousAndRetry(){
+        string lost=Path.Combine(store.Root,"fail-connect"),attempts=Path.Combine(store.Root,"attempts.txt");
+        string off=Path.Combine(store.Root,"power-off"),unknown=Path.Combine(store.Root,"uncertain");
+        var identical=Path.Combine(store.Root,"unchanged");
+        Func<int> calls=()=>File.ReadAllLines(attempts).Length;
+        int before=calls();
+        cycleInput.Text="9999";Press(cycleForever);root.UpdateLayout();
+        Require(P.RepeatForever && P.Cycles==9999 && cycleInput.Visibility==Off && continuousLabel.IsVisible &&
+            progressTotal.Text=="/ ∞" && Disk.Read<Plan>(store.FlowPath(P.Id)).RepeatForever,"infinite loop is explicit and saved separately from 9999");
+        Press(L.English?chinese:english);
+        Require(P.RepeatForever && continuousLabel.Text==L.InfiniteLabel && S.Total==null,"infinite switch survives language change");
+        Press(L.English?chinese:english);
+        Press(cycleForever);
+        Require(!P.RepeatForever && cycleInput.Text=="9999" && S.Total==59994,"restore last finite cycle count");
+        cycleInput.Text="1";Press(cycleForever);
+        P.Speed=8000;Changed();
+        queue.SelectedIndex=5;Snap("infinite");
+        File.WriteAllText(lost,"2");Press(startHere);
+        await WaitUntil(()=>Retrying);
+        Require(!cycleForever.IsEnabled && !english.IsEnabled && !endRound.IsVisible && go.IsEnabled &&
+            S.Index==5 && S.First==5 && S.Done==0 && S.Cycle==1 && S.State==Phase.Failed && cover.Visibility==Off,
+            "transient failure starts cancelable retry at same position, no confirmation");
+        var checkpoint=Disk.Read<Session>(store.SessionPath);checkpoint.Check();
+        Require(checkpoint.State==Phase.Failed && checkpoint.Done==0 && checkpoint.Plan.RepeatForever,"restart during retry is disarmed");
+        Snap("retry");
+        await WaitUntil(()=>Monitoring && S.Done==1 && voltage.HasValue);
+        var sequence=File.ReadAllLines(attempts).Skip(before).ToArray();
+        Require(sequence.Length==3 && sequence[0].Contains("-Speed 8000 ") && sequence[1].Contains("-Speed 4000 ") &&
+            sequence[2].Contains("-Speed 1000 ") && sequence.All(a=>a.Contains("-Device STM32F103C8 ") && a.EndsWith("LoadFile image.hex")) &&
+            P.Speed==8000 && Disk.Read<Plan>(store.FlowPath(P.Id)).Speed==8000,"two automatic retries keep firmware and probe, lower SWD clock only temporarily");
+        Require(S.Index==5 && S.Cycle==2 && S.Done==1 && S.HasNext && !cycleForever.IsEnabled,"infinite one-row queue waits for a real swap after retry");
+        Snap("continuous");await Task.Delay(1000);
+        Require(calls()==before+3 && S.Done==1,"no automatic write on the same powered target");
+        File.WriteAllText(off,"");await WaitUntil(()=>Monitoring && detector.Detached);
+        File.WriteAllText(identical,"");File.Delete(off);
+        await WaitUntil(()=>Monitoring && S.Done==2);
+        File.Delete(identical);
+        Require(S.Cycle==3 && calls()==before+4 && File.ReadAllLines(attempts).Last().Contains("-Speed 8000 ") &&
+            buffer.ToString().Contains(L.AlreadyMatches),"identical content advances infinite cycle once and resets retry budget");
+        Press(go);await WaitUntil(()=>!Monitoring && go.IsEnabled);
+        Press(cycleForever);
+        Require(!P.RepeatForever && P.Cycles==3 && S.Done==2 && S.Total==3,"stop infinite mode while paused keeps completed chips");
+        EndRound();Press(LastAction());P.Speed=4000;Changed();cycleInput.Text="1";
+        before=calls();File.WriteAllText(lost,"1");Press(go);await WaitUntil(()=>Retrying);Press(go);
+        await WaitUntil(()=>!Retrying && go.IsEnabled);await Task.Delay(1400);
+        Require(calls()==before+1 && S.Done==0 && S.State==Phase.Failed && !Monitoring,"stopping a retry cancels all pending writes");
+        File.WriteAllText(lost,"1");Press(go);
+        Require(S.Busy && S.Index==0 && cover.Visibility==Off,"manual retry starts immediately with no confirmation");
+        await WaitUntil(()=>Retrying);File.WriteAllText(off,"");
+        await WaitUntil(()=>!Retrying && go.IsEnabled);File.Delete(off);
+        Require(calls()==before+2 && S.Error==L.RetryPower && S.Done==0,"voltage loss aborts automatic retry without advancing");
+        File.WriteAllText(lost,"3");Press(go);await WaitUntil(()=>Retrying);
+        await WaitUntil(()=>!Retrying && !S.Busy && go.IsEnabled && !File.Exists(lost));
+        Require(calls()==before+5 && !Monitoring && S.State==Phase.Failed && S.Done==0 && buffer.ToString().Contains(L.RetryLimit),
+            "persistent connection failure stops after two retries");
+        File.WriteAllText(unknown,"");Press(go);
+        await WaitUntil(()=>!Retrying && !S.Busy && go.IsEnabled);File.Delete(unknown);
+        Require(calls()==before+6 && S.State==Phase.Failed && S.Done==0,"ambiguous LoadFile never automatically retries");
+        File.WriteAllText(lost,"1");Press(go);await WaitUntil(()=>Retrying);
+        LogDialog();await WaitUntil(()=>!Retrying && go.IsEnabled);
+        Require(calls()==before+7 && cover.Visibility==On && S.Done==0,"opening log cancels pending retry");HideDialog();
+        File.WriteAllText(lost,"1");Press(go);Press(pauseAfter);
+        await WaitUntil(()=>!Retrying && !S.Busy && go.IsEnabled);
+        Require(calls()==before+8 && S.State==Phase.Failed && S.Done==0,"pause after chip suppresses automatic retries");
+        EndRound();Press(LastAction());
+        db.Probes.Clear();RefreshAll();Press(go);
+        await WaitUntil(()=>Monitoring && S.Done==1);
+        Require(calls()==before+9 && cover.Visibility==Off && screen.IsEnabled && AllowDrop,"single click rescans newly attached probe and starts once");
+        Press(go);await WaitUntil(()=>!Monitoring && go.IsEnabled);
+        EndRound();Press(LastAction());
+    }
     async Task CheckAutomaticBatch(){
         string off=Path.Combine(store.Root,"power-off"),lost=Path.Combine(store.Root,"probe-lost"),log=Path.Combine(store.Root,"writes.txt");
         Func<int> writes=()=>File.Exists(log)?File.ReadAllLines(log).Length:0;
         Require(pref.AutoSwap && !Monitoring && writes()==0,"auto-swap defaults on but opening a flow never arms it");
-        pref.Sound=false;Press(go);Press(LastAction());
-        Require(S.Busy && pauseAfter.Visibility==On,"first confirmation starts one write");
+        pref.Sound=false;Press(go);
+        Require(S.Busy && cover.Visibility==Off && pauseAfter.Visibility==On,"one click starts first chip without confirmation");
         await WaitUntil(()=>Monitoring && voltage==3300);
         Require(!autoSwitch.IsEnabled && !settings.IsEnabled && !runSwitch.IsEnabled && !addFiles.IsEnabled && !probe.IsEnabled,
             "detector locks configuration and probe controls");
@@ -162,27 +232,25 @@ namespace ChipFlow {
         await Task.Delay(1050);
         Require(S.Index==2 && writes()==2 && !S.Busy && statusTitle.Text.StartsWith(L.Paused),
             "pausing during stabilization cancels the pending trigger");
-        Press(go);Snap("resume");Press(LastAction(1));
+        Snap("resume");Press(go);
         await WaitUntil(()=>Monitoring && voltage.HasValue);
         Require(!detector.Detached && writes()==2,"resume detection requires a fresh swap");
         File.WriteAllText(lost,"");await WaitUntil(()=>!Monitoring && cover.Visibility==On);
         Require(S.State==Phase.Swap && S.Index==2 && writes()==2,"probe outage pauses without advancing");
         File.Delete(lost);HideDialog();
-        Press(go);Press(LastAction());
-        Require(S.Busy && pauseAfter.Visibility==On,"explicit resume with a chip swapped while paused");
+        Press(flashSwapped);
+        Require(S.Busy && cover.Visibility==Off && pauseAfter.Visibility==On,"explicit resume after chip swapped while paused needs no confirmation");
         Press(pauseAfter);
         await WaitUntil(()=>!S.Busy && go.IsEnabled);
         Require(!Monitoring && S.Index==3 && writes()==3 && S.State==Phase.Swap,"pause after current never interrupts the in-flight write");
         var checkpoint=Disk.Read<Session>(store.SessionPath);checkpoint.Check();
         Require(checkpoint.Index==3 && checkpoint.State==Phase.Swap && !checkpoint.Busy,"paused checkpoint restores the next chip");
-        StartAt(4);Require(cover.Visibility==On && S.Index==3,"choosing a new start asks before replacing progress");
-        HideDialog();Require(S.Index==3 && writes()==3,"cancel preserves previous range");
         EndRound();Press(LastAction());
         queue.SelectedIndex=4;
         Require(startHere.Visibility==On && S.Index==0 && S.Selected==4,"selecting a row alone does not change the starting point");
         Snap("choose");Press(startHere);Snap("start-at");
-        Require(cover.Visibility==On && writes()==3,"middle start requires one confirmation");
-        Press(LastAction());await WaitUntil(()=>Monitoring && S.Index==5);
+        Require(cover.Visibility==Off && S.Busy && S.First==4,"middle start needs no confirmation");
+        await WaitUntil(()=>Monitoring && S.Index==5);
         checkpoint=Disk.Read<Session>(store.SessionPath);checkpoint.Check();
         Require(S.First==4 && S.Done==1 && S.Total==2 && checkpoint.First==4 && checkpoint.Done==1 && writes()==4,
             "partial range persists and counts real writes only");
@@ -276,12 +344,8 @@ namespace ChipFlow {
             var lockedTime=File.GetLastWriteTimeUtc(store.FlowPath(originalId));
             SettingsDialog();await Task.Delay(100);Snap("settings");HideDialog();
             Require(db.Path==testTool && S.State==Phase.Idle,"isolated test probe, no automatic write");
-            Press(go);
-            Require(cover.Visibility==On && !S.Busy,"first chip requires explicit confirmation");
-            await Task.Delay(100);Snap("confirmation");HideDialog();
-            Require(S.State==Phase.Idle && S.Index==0,"closing confirmation does not write");
             await CheckAutomaticBatch();
-            pref.Sound=false;Press(go);Press(LastAction());
+            pref.Sound=false;Press(go);
             Require(!english.IsEnabled && !chinese.IsEnabled,"language controls locked during programming");
             Require(S.Busy,"test subprocess in flight");await WaitUntil(()=>!S.Busy && go.IsEnabled);
             Require(S.State==Phase.Swap && S.Index==1 && !addFiles.IsEnabled,"one file and wait");
@@ -296,7 +360,7 @@ namespace ChipFlow {
             EndRound();Press(LastAction());Require(S.State==Phase.Idle && S.Index==0,"end round reset");
             Require(File.GetLastWriteTimeUtc(store.FlowPath(originalId))==lockedTime,"swap and reset checkpoints leave workflow timestamps intact");
             Press(autoSwitch);
-            await CheckCycles();pref.Sound=true;
+            await CheckCycles();await CheckContinuousAndRetry();pref.Sound=true;
             S.Start();S.Finish(true,"");RefreshAll();await Task.Delay(100);Snap("swap");
             Width=MinWidth;Height=MinHeight;await Task.Delay(200);Snap("small");
             S.Start();S.Finish(false,L.LinkFailed);RefreshAll();await Task.Delay(100);Snap("failed");

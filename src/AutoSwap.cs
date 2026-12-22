@@ -37,7 +37,7 @@ namespace ChipFlow {
         if(db.Issue(P,S.Current)!=""){RefreshAll();return;}
         var probeNow=db.Choose(PreferredSerial);
         if(probeNow==null || (S.Serial!="" && S.Serial!=probeNow.Serial)){Notice(L.MonitorFault,L.MissingPinnedProbe);return;}
-        var original=S;int index=S.Index,cycle=S.Cycle;var chip=S.Current;
+        var original=S;int index=S.Index;long cycle=S.Cycle;var chip=S.Current;
         string exe=db.Path, serial=probeNow.Serial;
         var source=monitor=new CancellationTokenSource();
         var token=source.Token;
@@ -84,12 +84,11 @@ namespace ChipFlow {
         }
     }
     void StartAt(int index){
-        if(Frozen || reading || nativeOpen || cover.Visibility==On || index<0 || index>=P.Items.Count)return;
+        if(Frozen || closing || reading || nativeOpen || cover.Visibility==On || DateTime.UtcNow<nextAllowed || index<0 || index>=P.Items.Count)return;
         if(!S.Locked){queue.SelectedIndex=index;S.Selected=index;UpdateConfig();}
         string issue=db.Issue(P,P.Items[index]);
         if(issue!=""){Notice(L.InspectConfig,issue);return;}
-        if(db.Choose(PreferredSerial)==null){Notice(L.NoUsableProbe,db.Probes.Count>1?L.SelectSerial:L.CheckUsb);return;}
-        ConfirmWrite(index);
+        WithProbe(()=>WriteCurrent(index));
     }
  }
 }
