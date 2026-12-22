@@ -35,11 +35,13 @@ try {
     $common = @('/resource:src\Styles.xaml,Styles.xaml', '/win32manifest:src\ChipFlow.manifest', "/win32icon:$icon", $locale) + $files
     Invoke-ChipFlowCompiler (@('/target:winexe', "/out:$app") + $common)
     Write-Host "Built $app ($Language)"
+    if ($Tests -or $UiTests) {
+        $stub = Join-Path $OutDir 'StubCommander.exe'
+        Invoke-ChipFlowCompiler @('/target:exe', "/out:$stub", 'tests\StubCommander.cs')
+    }
     if ($Tests) {
         $runner = Join-Path $OutDir 'CoreTests.exe'
-        $stub = Join-Path $OutDir 'StubCommander.exe'
         Invoke-ChipFlowCompiler @('/target:exe', "/out:$runner", $locale, 'src\Core.cs', 'src\Engine.cs', 'tests\CoreTests.cs')
-        Invoke-ChipFlowCompiler @('/target:exe', "/out:$stub", 'tests\StubCommander.cs')
         Invoke-ChipFlowTool $runner @($stub)
     }
     if ($PickerTest) {

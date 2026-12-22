@@ -58,9 +58,6 @@ namespace ChipFlow {
         SetIcon(sound,pref.Sound?"sound":"mute",pref.Sound?Ink:Muted);
         sound.ToolTip=pref.Sound?L.MuteHint:L.UnmuteHint;
         settings.IsEnabled=!Frozen && !reading;probe.IsEnabled=!reading && !Frozen;
-        SwitchFace(practice,S.Practice);practice.IsEnabled=!S.Locked && !importing;
-        practiceName.Text=S.Practice?L.DryRunFlag:L.DryRunMode;
-        practiceName.Foreground=B(S.Practice?Orange:Sub);
     }
     async void Scan(bool full,Action after=null){
         if(reading || Frozen)return;
@@ -133,9 +130,9 @@ namespace ChipFlow {
     }
     void AddressColor(){
         var f=S.Picked;
-        bool warning=f!=null && f.Binary && db.Issue(P,f,S.Practice)!="" && P.Device(f)!="";
+        bool warning=f!=null && f.Binary && db.Issue(P,f)!="" && P.Device(f)!="";
         address.BorderBrush=B(warning?Red:"#D8E1E7");
-        address.ToolTip=warning?db.Issue(P,f,S.Practice):L.BinAddressHint;
+        address.ToolTip=warning?db.Issue(P,f):L.BinAddressHint;
     }
     void ShowPorts(){
         PopupMenu(port,Plan.Ports.Select(v=>ButtonText(v,()=>{P.Port=v;Changed();},P.Port==v?"check":null,"flat")),port.ActualWidth);
@@ -166,12 +163,6 @@ namespace ChipFlow {
         pref.Recent=pref.Recent.Take(12).ToList();SavePreferences();Changed();
     }
     void ToggleAudio(){pref.Sound=!pref.Sound;SavePreferences();if(pref.Sound)Tones.Play(0);RefreshAll();}
-    void TogglePractice(){
-        if(S.Locked || importing)return;
-        if(S.State==Phase.Completed)S.Reset();
-        S.Practice=!S.Practice;Remember();
-        Log(S.Practice?L.DryRunEnabled:L.LiveModeEnabled);RefreshAll();
-    }
     void UpdateMeter(){
         double frac=P.Items.Count==0?0:Math.Min(1.0,(double)S.Index/P.Items.Count);
         barValue.Width=progressBar.ActualWidth*frac;
@@ -185,45 +176,43 @@ namespace ChipFlow {
     void UpdateStatus(){
         var f=S.Current;
         string title=L.AwaitingFirmware,note=L.OneFilePerChip+(pref.Sound?L.SwapOnChime:L.SwapOnSuccess);
-        string key="chip",color="#6DE5CD",bg="#173B49",btn=S.Practice?L.StartDryRun:L.StartFlash,symbol="play";
+        string key="chip",color="#6DE5CD",bg="#173B49",btn=L.StartFlash,symbol="play";
         bool enabled=P.Items.Count>0 && !Frozen && !reading;
         if(importing){title=L.Importing;note=L.CopyingFiles;key="download";}
         else if(S.State==Phase.Completed){
-            title=S.Practice?L.DryRunComplete:L.BatchComplete;
-            note=S.Practice?L.DryRunFinished+P.Items.Count+L.DryRunNoWrites:L.BatchFinished+P.Items.Count+L.RemoveLastChip;
+            title=L.BatchComplete;
+            note=L.BatchFinished+P.Items.Count+L.RemoveLastChip;
             key="checkCircle";btn=L.AnotherBatch;symbol="refresh";bg="#103F40";
         }else if(f!=null){
             string which=String.Format(L.ChipNumber,S.Index+1);
-            string issue=db.Issue(P,f,S.Practice);
+            string issue=db.Issue(P,f);
             note=Describe(f);
             if(S.Busy){
-                key="bolt";title=(S.Practice?L.RunningDry:L.Flashing)+" · "+which;
-                note=(S.Practice?L.NoWrite:L.KeepConnected)+note;symbol="wait";btn=elapsed.Elapsed.ToString(@"mm\:ss")+L.Busy;
+                key="bolt";title=L.Flashing+" · "+which;
+                note=L.KeepConnected+note;symbol="wait";btn=elapsed.Elapsed.ToString(@"mm\:ss")+L.Busy;
             }else if(S.State==Phase.Swap){
-                title=(S.Practice?L.DryRunPrefix:"")+L.InsertNext+which;
-                key="swap";bg="#123F43";symbol="check";btn=S.Practice?L.ContinueDryRun:L.ConfirmSwap;
+                title=L.InsertNext+which;
+                key="swap";bg="#123F43";symbol="check";btn=L.ConfirmSwap;
                 if(issue!=""){note=issue;btn=L.CheckSettings;symbol="config";}
             }else if(S.State==Phase.Failed){
-                title=(S.Practice?L.DryRunFailed:L.WriteUnconfirmed)+" · "+which;
-                note=S.Error;key="alert";color="#FFAC9F";bg="#502D39";btn=S.Practice?L.RetryDryRun:L.RetryChip;symbol="refresh";
+                title=L.WriteUnconfirmed+" · "+which;
+                note=S.Error;key="alert";color="#FFAC9F";bg="#502D39";btn=L.RetryChip;symbol="refresh";
             }else if(issue!=""){
                 title=P.Device(f)==""?L.ChooseChipModel:L.InspectConfig;
                 note=P.Device(f)==""?which+"   ·   "+f.Name:issue;
                 key="config";btn=P.Device(f)==""?L.PickModel:L.CheckSettings;symbol="config";
             }else{
-                title=S.Practice?L.DryRunReady:L.InsertFirst;key="chip";
+                title=L.InsertFirst;key="chip";
             }
         }
         if(reading && f!=null && db.Devices.Count==0){title=L.LoadingCatalog;note=L.ReadingDevices;}
-        if(S.Practice && !S.Busy && S.State==Phase.Idle && !title.Contains(L.DryRun))title=L.DryRunPrefix+title;
-        if(S.Practice && S.State!=Phase.Failed){bg="#453C2D";color="#FFDB92";}
-        backdrop.Background=Grad(bg,S.Practice?"#39352D":S.State==Phase.Failed?"#392C37":"#142D3E",12);
+        backdrop.Background=Grad(bg,S.State==Phase.Failed?"#392C37":"#142D3E",12);
         statusTitle.Text=title;statusTitle.ToolTip=title;statusNote.Text=note;statusNote.ToolTip=note;
         stateIcon.Background=B("#16FFFFFF");stateIcon.Child=I(key,30,color,1.65);
         progressNumber.Text=S.Index.ToString();progressTotal.Text="/ "+P.Items.Count;
         go.Content=H(MarginOf(I(symbol,18,"#0B3438",2),0,0,8,0),T(btn,15,"#0B3438",true));
         AutomationProperties.SetName(go,btn);
-        go.Background=B(S.Practice?"#FFDA92":"#5AE1C5");go.IsEnabled=enabled && DateTime.UtcNow>=nextAllowed;
+        go.Background=B("#5AE1C5");go.IsEnabled=enabled && DateTime.UtcNow>=nextAllowed;
         endRound.Visibility=S.Locked && !S.Busy?On:Off;
         UpdateMeter();
     }
@@ -231,14 +220,14 @@ namespace ChipFlow {
         if(!go.IsEnabled || Frozen || reading || nativeOpen || cover.Visibility==On || DateTime.UtcNow<nextAllowed)return;
         if(S.State==Phase.Completed){S.Reset();Remember();RefreshAll();return;}
         if(S.Current==null)return;
-        string problem=db.Issue(P,S.Current,S.Practice);
+        string problem=db.Issue(P,S.Current);
         if(problem!=""){
             S.Selected=S.Index;RefreshAll();
             if(P.Device(S.Current)=="" || db.Lookup(P.Device(S.Current))==null)DeviceDialog();
             else{address.Focus();address.SelectAll();Log(problem);}
             return;
         }
-        if(!S.Practice && db.Choose(PreferredSerial)==null){
+        if(db.Choose(PreferredSerial)==null){
             Scan(false,()=>{
                 if(db.Choose(PreferredSerial)==null)Notice(L.NoUsableProbe,db.Warning!=""?db.Warning:
                     db.Probes.Count>1?L.SelectSerial:L.CheckUsb);
@@ -246,24 +235,22 @@ namespace ChipFlow {
             });return;
         }
         if(S.State==Phase.Swap){WriteCurrent();return;}
-        if(S.Practice){WriteCurrent();return;}
         ConfirmWrite();
     }
     async void WriteCurrent(){
         if(Frozen || reading || S.Current==null || S.State==Phase.Completed)return;
-        if(!S.Practice){
-            var probeNow=db.Choose(PreferredSerial);if(probeNow==null){Log(L.ProbeChanged);return;}
-            S.Serial=probeNow.Serial;
-        }
+        var probeNow=db.Choose(PreferredSerial);
+        if(probeNow==null){Log(L.ProbeChanged);return;}
+        S.Serial=probeNow.Serial;
         var f=S.Current;S.Start();
         if(!Remember()){
             S.Finish(false,L.CannotCheckpoint);RefreshAll();return;
         }
-        var mode=S.Practice?L.DryRun:L.Flash;int num=S.Index+1;
-        Log(mode+L.StartedChip+num+L.ChipSeparator+Describe(f),(P.Name==""?L.NewWorkflow:P.Name)+"  "+(S.Practice?L.DryRunTag:"USB "+S.Serial));
+        int num=S.Index+1;
+        Log(L.Flash+L.StartedChip+num+L.ChipSeparator+Describe(f),(P.Name==""?L.NewWorkflow:P.Name)+"  USB "+S.Serial);
         elapsed.Restart();clock.Start();RefreshAll();
         Result result;
-        try{result=await Task.Run(()=>engine.Run(db,P,f,S.Serial,pref.Timeout,S.Practice));}
+        try{result=await Task.Run(()=>engine.Run(db,P,f,S.Serial,pref.Timeout));}
         catch(Exception ex){result=new Result{Message=ex.Message,Raw=ex.ToString()};}
         elapsed.Stop();clock.Stop();
         S.Finish(result.Ok,result.Message);

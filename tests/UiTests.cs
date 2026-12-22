@@ -54,6 +54,12 @@ namespace ChipFlow {
         try{
             await WaitUntil(()=>!reading);
             Require(db.Devices.Count>1000,"Commander catalog loaded in WPF");
+            // All write requests in this executable must run against the test double.
+            string testTool=Path.Combine(store.Root,"JLink.exe");
+            File.Copy(Path.Combine(shots,"StubCommander.exe"),testTool);
+            db=new Library{Path=testTool,Devices=db.Devices,Version=db.Version,
+                Probes=new System.Collections.Generic.List<Probe>{new Probe{Serial="123456789",Product="J-Link"}}};
+            Require(footer.ColumnDefinitions.Count==2 && footer.Children.Count==2,"footer contains log and message only");
             pref.Sound=false;RefreshAll();
             Require(!go.IsEnabled && P.Items.Count==0,"empty-state guard");
             pref.Sound=true;RefreshAll();Snap("empty");
@@ -81,17 +87,21 @@ namespace ChipFlow {
             LibraryDialog();await Task.Delay(100);Snap("flows");
             var libraryList=FindChild<ListBox>(cover);Require(libraryList.Items.Count==2,"saved projects in library");libraryList.SelectedIndex=1;Press(LastAction());
             Require(P.Name==ExampleName,"switch saved flow");
-            var liveProbes=db.Probes;db.Probes=new System.Collections.Generic.List<Probe>{new Probe{Serial="100000000",Product="J-Link"}};SettingsDialog();await Task.Delay(100);Snap("settings");HideDialog();db.Probes=liveProbes;
-            if(db.Probes.Count==1){var originalSerial=db.Probes[0].Serial;db.Probes[0].Serial="100000000";ConfirmWrite();await Task.Delay(100);Snap("confirmation");HideDialog();db.Probes[0].Serial=originalSerial;}
-            pref.Sound=false;TogglePractice();Press(go);
-            Require(S.Busy && S.Practice,"practice in flight");await WaitUntil(()=>!S.Busy && go.IsEnabled);
+            SettingsDialog();await Task.Delay(100);Snap("settings");HideDialog();
+            Require(db.Path==testTool && S.State==Phase.Idle,"isolated test probe, no automatic write");
+            Press(go);
+            Require(cover.Visibility==On && !S.Busy,"first chip requires explicit confirmation");
+            await Task.Delay(100);Snap("confirmation");HideDialog();
+            Require(S.State==Phase.Idle && S.Index==0,"closing confirmation does not write");
+            pref.Sound=false;Press(go);Press(LastAction());
+            Require(S.Busy,"test subprocess in flight");await WaitUntil(()=>!S.Busy && go.IsEnabled);
             Require(S.State==Phase.Swap && S.Index==1 && !addFiles.IsEnabled,"one file and wait");
-            Snap("waiting");
+            pref.Sound=true;RefreshAll();await Task.Delay(100);Snap("waiting");pref.Sound=false;
             Press(go);await WaitUntil(()=>!S.Busy && go.IsEnabled);
             Require(S.State==Phase.Swap && S.Index==2,"manual continue");
             LogDialog();await Task.Delay(100);Snap("logs");HideDialog();
             EndRound();Press(LastAction());Require(S.State==Phase.Idle && S.Index==0,"end round reset");
-            TogglePractice();pref.Sound=true;
+            pref.Sound=true;
             S.Start();S.Finish(true,"");RefreshAll();await Task.Delay(100);Snap("swap");
             Width=MinWidth;Height=MinHeight;await Task.Delay(200);Snap("small");
             S.Start();S.Finish(false,L.LinkFailed);RefreshAll();await Task.Delay(100);Snap("failed");

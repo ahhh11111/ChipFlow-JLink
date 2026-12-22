@@ -6,7 +6,6 @@ using System.Linq;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
 using Microsoft.Win32;
@@ -52,12 +51,12 @@ namespace ChipFlow {
             var d=Lookup(p.Device(f));
             return String.IsNullOrWhiteSpace(f.Address)? (d==null?"":d.Default) : DeviceInfo.Normal(f.Address);
         }
-        public string Issue(Plan plan,Firmware f,bool practice){
+        public string Issue(Plan plan,Firmware f){
             if(f==null)return L.AddFirmwareHint;
             var name=plan.Device(f);
             if(String.IsNullOrWhiteSpace(name))return L.ChooseModelHint;
             var d=Lookup(name);
-            if(d==null && (!practice || Devices.Count>0))return L.MissingModelInDb;
+            if(d==null)return L.MissingModelInDb;
             if(f.Binary){
                 uint a;
                 if(!DeviceInfo.TryAddress(Address(plan,f),out a))return L.EnterHexAddress;
@@ -212,15 +211,11 @@ namespace ChipFlow {
             }
             result.Ok=true;result.Message=L.WriteSuccess;return result;
         }
-        public Result Run(Library db,Plan plan,Firmware f,string serial,int timeout,bool practice){
-            string issue=db.Issue(plan,f,practice);
+        public Result Run(Library db,Plan plan,Firmware f,string serial,int timeout){
+            string issue=db.Issue(plan,f);
             if(issue!="")throw new InvalidDataException(issue);
             string addr=db.Address(plan,f),script=Script(plan,f,addr);
             string summary=plan.Device(f)+"  ·  "+plan.Port+"  ·  "+plan.Speed+" kHz\n"+f.Name+"  ·  SHA-256 "+f.Hash;
-            if(practice){
-                store.CheckFile(f);Thread.Sleep(1200);
-                return new Result{Ok=true,Message=L.DryRunSuccess,Raw=L.DryRunOnly+summary+"\n"+script};
-            }
             if(!Executable(db.Path))throw new FileNotFoundException(L.CheckPath);
             if(String.IsNullOrEmpty(serial))throw new InvalidOperationException(L.SelectProbeHint);
             var live=Scan(db.Path,false);

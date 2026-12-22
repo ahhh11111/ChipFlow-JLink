@@ -13,8 +13,8 @@ Program a sequence of microcontrollers with one J-Link probe. Assign a firmware 
 1. On 64-bit Windows 10 or 11, install the [SEGGER J-Link software package](https://www.segger.com/downloads/jlink/) and make sure .NET Framework 4.8 is available. Extract the English ZIP and open **ChipFlow.exe**.
 2. Drop firmware files into the queue and arrange them in the order you will swap chips. **One row represents one chip.** To repeat an image, choose **Copy to next chip** in the row menu.
 3. Choose **One model** or **Per chip**. Click a model field for SEGGER’s native device selector or use **Quick search** to search the installed catalog. Check the interface, speed and BIN start address.
-4. Click **Save workflow**. Enable **Dry run** in the lower-right corner to rehearse the sequence. This checks settings and file copies without writing to a target.
-5. Turn off Dry run, connect the first chip, click **Start flashing** and confirm. After each successful write, swap chips according to your fixture procedures, then click **Chip swapped · Go**.
+4. Click **Save workflow**. Check the first model and filename in the status panel.
+5. Connect the first chip, click **Start flashing** and confirm. After each successful write, swap chips according to your fixture procedures, then click **Chip swapped · Go**.
 
 > [!IMPORTANT]
 > The operator confirms each swap. ChipFlow cannot tell whether the physical chip has changed. Continuing starts the next write immediately. If a write fails, keep the current chip in place and check the log.

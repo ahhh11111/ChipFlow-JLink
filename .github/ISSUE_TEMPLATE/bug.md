@@ -14,7 +14,6 @@ labels: bug
 - Windows 和 J-Link Commander 版本 / Windows and Commander versions
 - 单片机型号、接口、速度 / MCU, interface and speed
 - 固件格式 / Firmware format
-- 演练或实际烧录 / Dry run or live mode
 
 **脱敏日志 / Sanitized log excerpt**
 

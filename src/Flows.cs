@@ -17,7 +17,7 @@ namespace ChipFlow {
             ButtonText(L.Discard,()=>{HideDialog();next();},null,"danger"),Cancel(),ButtonText(L.SaveContinue,()=>{HideDialog();SavePlan(false,next);},null,"main"));
     }
     void ChangePlan(Plan p,bool dirty){
-        S=new Session{Plan=p,Practice=S.Practice,Dirty=dirty};Remember();RefreshAll();
+        S=new Session{Plan=p,Dirty=dirty};Remember();RefreshAll();
         Log(p.Name==""?L.WorkflowCreated:L.WorkflowOpened+p.Name+"   ·   "+L.ChipCount(p.Items.Count));
     }
     void NewPlan(){Protect(()=>ChangePlan(new Plan(),false));}

@@ -16,8 +16,8 @@ using System.Windows.Automation;
 
 [assembly: AssemblyTitle(ChipFlow.L.ProgramDescription)]
 [assembly: AssemblyProduct(ChipFlow.L.Product)]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 namespace ChipFlow {
  public partial class MainShell : Art {
     readonly Store store;
@@ -35,10 +35,10 @@ namespace ChipFlow {
     TextBlock flowTitle,deviceStatus,latest;
     Ellipse deviceLight;
     Border flowBadge;
-    Button global,individual,device,quick,port,speed,runSwitch,practice,go,endRound;
+    Button global,individual,device,quick,port,speed,runSwitch,go,endRound;
     Grid config,footer;
     TextBox address;
-    TextBlock modelLabel,addressLabel,addrHint,statusTitle,statusNote,progressNumber,progressTotal,practiceName;
+    TextBlock modelLabel,addressLabel,addrHint,statusTitle,statusNote,progressNumber,progressTotal;
     Border stateIcon,barValue;
     Grid progressBar;
     Button resetAddress;
@@ -223,12 +223,9 @@ namespace ChipFlow {
         go.ClickMode=ClickMode.Release;
     }
     void BuildFooter(){
-        footer=At(screen,G("a,*,a"),0,5);footer.Margin=M(26);
+        footer=At(screen,G("a,*"),0,5);footer.Margin=M(26);
         var log=At(footer,ButtonText(L.FlashLog,LogDialog,"log","flat",32));log.Padding=M(0);log.ToolTip=L.LogHint;
         latest=At(footer,T("",12.5,Muted),1);latest.Margin=M(16);
-        practiceName=T(L.DryRunMode,13,Sub,true);
-        practice=Btn(null,TogglePractice,L.DryRunHint);
-        At(footer,H(practiceName,MarginOf(practice,9,0,0,0)),2);
     }
  }
 }

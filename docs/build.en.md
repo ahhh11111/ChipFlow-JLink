@@ -22,7 +22,7 @@ Install the [J-Link software package](https://www.segger.com/downloads/jlink/) b
 ~~~
 
 - Core tests read the installed catalog and enumerate USB probes. A test double exercises the program arguments, staged firmware, failures and recovery. No programming commands are sent to target hardware.
-- UI tests use an isolated folder and sample data to check queue editing, switching workflows, pauses during a dry run and audio loading. Screenshots go in the language-specific output folder.
+- UI tests use an isolated folder and sample data to check queue editing, switching workflows, first-write confirmation, manual swaps and audio loading. All writes go to a test double. Screenshots go in the language-specific output folder.
 - The last command opens the native SEGGER dialog separately. Select a model or cancel and inspect the result in the console.
 
 ## Source map

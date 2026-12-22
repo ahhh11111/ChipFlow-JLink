@@ -30,13 +30,11 @@ The default interface is SWD at 4000 kHz. JTAG is also supported. **Run after fl
 
 ![Quick search reads the installed J-Link device catalog.](images/models.en.png)
 
-## Rehearse and flash
+## Flash and swap chips
 
-Enable **Dry run** in the lower-right corner and click **Start dry run**. This checks settings, firmware fingerprints and command generation without writing to a target. It cannot verify wiring, physical chip identity or firmware behavior.
+Connect the first chip following your fixture procedure. Click **Start flashing**, review the file, model, address, interface and probe, then click **Flash now**. Keep power and connections stable during the write.
 
-![The brown status panel shows a dry run waiting for the next simulated swap.](images/waiting.en.png)
-
-Turn off Dry run. Connect the first chip following your fixture procedure. Click **Start flashing**, review the file, model, address, interface and probe, then click **Flash now**. Keep power and connections stable during the write.
+![After the first success, ChipFlow shows the second chip and waits for the operator to confirm the swap.](images/waiting.en.png)
 
 | Sound | What to do |
 | --- | --- |
@@ -69,6 +67,6 @@ Preview sounds in Settings or mute them using the speaker button. Follow the on-
 | Write unconfirmed | Open **Flash log**. Check the Commander exit status and full output, then inspect the chip before retrying. The default timeout is 180 seconds and can be adjusted in Settings. A timeout stops Commander and may leave the chip partially written. |
 | Sharing logs | **Open log folder** shows daily logs. Remove serial numbers, filenames, local paths and sensitive firmware details before reporting an issue. |
 
-Programming uses [SEGGER Commander’s LoadFile command](https://kb.segger.com/J-Link_Commander#LoadFile) and its default verification. ChipFlow does not issue a separate full-chip erase. Validate a test board first if bootloader, calibration or other data must be preserved. The catalog, probe enumeration, dry run and simulated write path have been tested. Physical target flashing remains unverified.
+Programming uses [SEGGER Commander’s LoadFile command](https://kb.segger.com/J-Link_Commander#LoadFile) and its default verification. ChipFlow does not issue a separate full-chip erase. Validate a test board first if bootloader, calibration or other data must be preserved. The catalog, probe enumeration and simulated write path have been tested. Physical target flashing remains unverified.
 
 Shortcuts include `Ctrl+I` to add files, `Ctrl+S` to save, `Ctrl+O` for the library, `Ctrl+N` for a new workflow and `Ctrl+L` for the log. With the queue focused, use `Alt+↑/↓` to reorder and `Delete` to remove a row.

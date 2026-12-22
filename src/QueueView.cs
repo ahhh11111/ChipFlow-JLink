@@ -210,8 +210,8 @@ namespace ChipFlow {
         if(i<0 || i>=P.Items.Count || i>=queue.Items.Count)return;
         var outer=(Grid)queue.Items[i];
         var f=P.Items[i];bool current=i==S.Index;
-        string model=P.Device(f),addr=db.Address(P,f),issue=db.Issue(P,f,S.Practice);
-        string token=String.Join(":",f.Name,f.Hash,model,addr,issue,S.State.ToString(),S.Index.ToString(),S.Practice.ToString(),P.Separate.ToString(),importing.ToString(),i.ToString());
+        string model=P.Device(f),addr=db.Address(P,f),issue=db.Issue(P,f);
+        string token=String.Join(":",f.Name,f.Hash,model,addr,issue,S.State.ToString(),S.Index.ToString(),P.Separate.ToString(),importing.ToString(),i.ToString());
         if((string)outer.Tag==token)return;
         outer.Tag=token;outer.Children.Clear();
         var row=At(outer,G("57,*,163,75,42"));row.Height=63;
@@ -230,8 +230,8 @@ namespace ChipFlow {
         pick.Margin=new Thickness(-5,0,11,0);pick.Padding=M(4);pick.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         pick.IsEnabled=!Frozen && (!S.Locked || current && (P.Separate || S.Index==0));
         Border status;
-        if(i<S.Index)status=TagText(S.Practice?L.Tested:L.Done,Teal,"#DBF5E9");
-        else if(current && S.Busy)status=TagText(S.Practice?L.Testing:L.Writing,Teal,"#CEF4EC");
+        if(i<S.Index)status=TagText(L.Done,Teal,"#DBF5E9");
+        else if(current && S.Busy)status=TagText(L.Writing,Teal,"#CEF4EC");
         else if(current && S.State==Phase.Failed)status=TagText(L.Failed,Red,"#FDE8E7");
         else if(current && S.State==Phase.Swap)status=TagText(L.Swap,Orange,"#FFF0D4");
         else if(issue!="")status=TagText(model==""?L.NeedsSetup:L.Check,Orange,"#FFF4DB");

@@ -39,12 +39,12 @@ class CoreTests {
             Check(copy.Hash==f.Hash && Directory.GetFiles(store.Images).Length==2,"content dedup");
             var p=new Plan{Id=Guid.NewGuid().ToString("N"),Name="批次 A",Chip="STM32F103C8",Items=new List<Firmware>{f,g}};
             File.Delete(a);File.Delete(b);store.CheckFile(f);
-            Check(lib.Issue(p,f,false)=="" && lib.Address(p,f)=="0x08000000","uniform model and local snapshot");
+            Check(lib.Issue(p,f)=="" && lib.Address(p,f)=="0x08000000","uniform model and local snapshot");
             p.Separate=true;f.Chip="nRF52832_xxAA";g.Chip="GD32F103C8";
             Check(lib.Address(p,f)=="0x00000000" && p.Device(g)=="GD32F103C8","per-row model");
             p.Separate=false;Check(lib.Address(p,f)=="0x08000000" && g.Chip=="GD32F103C8","return to shared model without data loss");
-            f.Address="0x20000000";Check(lib.Issue(p,f,false)!="","reject out-of-bank BIN");
-            f.Address="0x0800QQQQ";Check(lib.Issue(p,f,false)!="","reject malformed BIN address");
+            f.Address="0x20000000";Check(lib.Issue(p,f)!="","reject out-of-bank BIN");
+            f.Address="0x0800QQQQ";Check(lib.Issue(p,f)!="","reject malformed BIN address");
             f.Address="8002000";
             Check(Commander.Script(p,f,lib.Address(p,f))=="r\r\nh\r\nLoadFile image.bin 0x08002000\r\nr\r\ng\r\nExit\r\n","BIN command sequence");
             p.Run=false;
@@ -73,11 +73,26 @@ class CoreTests {
             var crash=Disk.Read<Session>(store.SessionPath);crash.Check();
             Check(crash.State==Phase.Failed && crash.Index==0,"interrupted write cannot advance");
             s.Finish(false,"failure");Check(s.Index==0 && s.State==Phase.Failed,"failure stays on same chip");
-            s.Start();var res=commander.Run(lib,p,f,"",60,true);s.Finish(res.Ok,res.Message);
-            Check(res.Raw.Contains("image.bin 0x08002000") && s.State==Phase.Swap && s.Index==1 && s.Current==g,"dry run waits for chip swap");
+            s.Start();s.Finish(true,"");
+            Check(s.State==Phase.Swap && s.Index==1 && s.Current==g,"successful write waits for chip swap");
             Disk.Save(store.SessionPath,s);
             s=Disk.Read<Session>(store.SessionPath);s.Check();
             Check(s.State==Phase.Swap && s.Index==1,"restore waiting without auto-start");
+            string xml=File.ReadAllText(store.SessionPath);
+            Check(!xml.Contains("<Practice>"),"new sessions omit the retired flag");
+            string old=xml.Replace("<Index>", "<Practice>true</Practice><Index>");
+            foreach(var state in new[]{"Swap","Writing","Failed","Completed"}){
+                string legacy=old.Replace("<State>Swap</State>","<State>"+state+"</State>");
+                if(state=="Completed")legacy=legacy.Replace("<Index>1</Index>","<Index>2</Index>");
+                File.WriteAllText(store.SessionPath,legacy);
+                var upgraded=Disk.Read<Session>(store.SessionPath);upgraded.Check();
+                Check(upgraded.State==Phase.Idle && upgraded.Index==0 && upgraded.Selected==0 && upgraded.Current.Hash==f.Hash &&
+                    upgraded.Plan.Name==p.Name && upgraded.Plan.Items.Count==2 && upgraded.Serial=="","discard non-hardware progress at "+state);
+            }
+            File.WriteAllText(store.SessionPath,old.Replace("<Practice>true","<Practice>false"));
+            var real=Disk.Read<Session>(store.SessionPath);real.Check();
+            Check(real.State==Phase.Swap && real.Index==1 && real.Current.Hash==g.Hash,"preserve real v1.0.0 batch position");
+            Check(new Library().Issue(p,f)!="","require device data before flashing");
             s.Start();s.Finish(true,"");Check(s.State==Phase.Completed && s.Index==2,"batch complete");
             Throws(()=>s.Start(),"no implicit repeat");
             s.Reset();Check(s.State==Phase.Idle && s.Index==0,"reuse without stale progress");
@@ -94,9 +109,9 @@ class CoreTests {
                 if(Path.GetFileName(args[0])!="StubCommander.exe")throw new InvalidOperationException();
                 File.Copy(args[0],stub);
                 var offline=new Library{Path=stub,Devices=lib.Devices};
-                Check(commander.Run(offline,p,f,"123456789",30,false).Ok,"subprocess and staged BIN with local Commander test double");
-                Check(!commander.Run(offline,p,g,"123456789",30,false).Ok,"subprocess failure stays failed");
-                Throws(()=>commander.Run(offline,p,g,"987654321",30,false),"pinned serial mismatch stops prior to write");
+                Check(commander.Run(offline,p,f,"123456789",30).Ok,"subprocess and staged BIN with local Commander test double");
+                Check(!commander.Run(offline,p,g,"123456789",30).Ok,"subprocess failure stays failed");
+                Throws(()=>commander.Run(offline,p,g,"987654321",30),"pinned serial mismatch stops prior to write");
             }
             File.WriteAllBytes(store.Blob(f),new byte[]{2,3,5});
             Throws(()=>store.CheckFile(f),"corrupted snapshot not accepted");

@@ -55,7 +55,10 @@ namespace ChipFlow {
     public enum Phase { Idle, Writing, Swap, Failed, Completed }
     public sealed class Session {
         public Plan Plan=new Plan();
-        public bool Dirty, Practice;
+        public bool Dirty;
+        // Read v1.0.0 sessions without carrying simulated progress into a real batch.
+        [XmlElement("Practice"), System.ComponentModel.DefaultValue(false)]
+        public bool LegacyPreview;
         public int Index, Selected;
         public Phase State;
         public string Error="", Serial="";
@@ -65,6 +68,11 @@ namespace ChipFlow {
         [XmlIgnore] public Firmware Picked {get{return Selected>=0 && Selected<Plan.Items.Count ? Plan.Items[Selected] : null;}}
         public void Check(){
             Plan.Check(true);
+            if(LegacyPreview){
+                LegacyPreview=false;
+                State=Phase.Idle;
+                Reset();
+            }
             if(Index<0 || Index>Plan.Items.Count || (Locked && Current==null) || (State==Phase.Completed && (Index!=Plan.Items.Count || Index==0)) ||
                (State==Phase.Idle && Index!=0)) throw new InvalidDataException(L.InvalidSession);
             if(Selected<0 || Selected>=Plan.Items.Count) Selected=0;
