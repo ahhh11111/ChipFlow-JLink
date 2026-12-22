@@ -137,6 +137,59 @@ namespace ChipFlow {
         root.UpdateLayout();
         return FindChild<TextBlock>(speed).Text;
     }
+    async Task CheckAutomaticClock(){
+        string sweeps=Path.Combine(store.Root,"sweeps.txt"),guards=Path.Combine(store.Root,"guards.txt"),
+            log=Path.Combine(store.Root,"writes.txt"),off=Path.Combine(store.Root,"power-off");
+        int before=File.ReadAllLines(log).Length;
+        P.Speed=4000;Changed();
+        cycleInput.Text="3";queue.SelectedIndex=5;Press(autoRate);
+        Require(P.AutoSpeed && DisplayedSpeed()==L.RatePending && !File.Exists(sweeps),"automatic speed is opt-in on an existing manual workflow");
+        Snap("auto");Press(startHere);
+        await WaitUntil(()=>Monitoring && S.Done==1);
+        Require(DisplayedSpeed()=="2000" && Disk.Read<Plan>(store.FlowPath(P.Id)).AutoSpeed && P.Speed==4000 &&
+            ClockRecord.Find(Disk.Read<Preferences>(store.PrefsPath),P,S.Serial,P.Device(S.Picked))==2000 &&
+            File.ReadAllLines(sweeps).Length==1 && File.ReadAllLines(guards).Single()=="Speed 2000" &&
+            File.ReadAllLines(log).Length==before+1,"one read-only sweep picks 2000 before a single successful guarded write");
+        Snap("auto-ready");
+        File.WriteAllText(Path.Combine(store.Root,"missing-core"),"");
+        File.WriteAllText(off,"");await WaitUntil(()=>Monitoring && detector.Detached);File.Delete(off);
+        await WaitUntil(()=>Retrying && retrySeconds>=4);
+        Require(S.Error==L.CoreNotReady && S.Done==1 && DisplayedSpeed()=="2000" &&
+            File.ReadAllLines(log).Length==before+1,"after a swap a missing core triggers reset recovery without lowering SWD or writing");
+        Snap("recover");
+        await WaitUntil(()=>Monitoring && S.Done==2);
+        Require(File.ReadAllLines(sweeps).Length==1 && File.ReadAllLines(guards).SequenceEqual(new[]{"Speed 2000","Speed 2000","Speed 2000"}) &&
+            File.ReadAllLines(log).Length==before+2,"same model reuses measured speed across swaps and recovery, one write per chip");
+        File.WriteAllText(Path.Combine(store.Root,"bad-clock"),"");
+        File.WriteAllText(off,"");await WaitUntil(()=>Monitoring && detector.Detached);File.Delete(off);
+        await WaitUntil(()=>Retrying);
+        Require(S.Error==L.BadClock && DisplayedSpeed()=="1500" && SavedSpeed(S.Picked)==2000 &&
+            File.ReadAllLines(log).Length==before+2,"readback mismatch prevents download, previous qualified speed kept until success");
+        await WaitUntil(()=>S.State==Phase.Completed && go.IsEnabled);
+        Require(S.Done==3 && File.ReadAllLines(log).Length==before+3 && File.ReadAllLines(sweeps).Length==1 &&
+            File.ReadAllLines(guards).Last()=="Speed 1500" && DisplayedSpeed()=="1500" &&
+            ClockRecord.Find(Disk.Read<Preferences>(store.PrefsPath),P,S.Serial,P.Device(S.Picked))==1500,
+            "only a verified retry replaces the automatic clock");
+        Press(go);cycleInput.Text="1";queue.SelectedIndex=5;
+        Press(autoRate);Press(autoRate);
+        Require(DisplayedSpeed()==L.RatePending && SavedSpeed(S.Picked)==0,"enabling automatic speed again forces a new measurement");
+        string weak=Path.Combine(store.Root,"weak-link");
+        File.WriteAllText(weak,"");Press(startHere);
+        await WaitUntil(()=>Retrying);
+        Require(runningRate==0 && S.Done==0 && buffer.ToString().Contains(String.Format(L.AttachFallback,500)),
+            "a real link failure during calibration reduces the connection rate only");
+        await WaitUntil(()=>S.State==Phase.Completed && go.IsEnabled);
+        Require(DisplayedSpeed()=="2000" && ClockRecord.FindConnection(Disk.Read<Preferences>(store.PrefsPath),P,S.Serial,P.Device(S.Picked))==500 &&
+            File.ReadAllLines(log).Length==before+4 && File.ReadAllLines(sweeps).Length==2,
+            "learned 500 kHz connection with 2000 kHz download, one successful write");
+        Press(go);queue.SelectedIndex=5;Press(startHere);
+        await WaitUntil(()=>S.State==Phase.Completed && go.IsEnabled);
+        Require(retryNumber==0 && File.ReadAllLines(log).Length==before+5 && File.ReadAllLines(sweeps).Length==2 &&
+            File.ReadAllLines(guards).Last()=="Speed 2000","reuse both connection and transfer speeds without a new sweep");
+        File.Delete(weak);Press(go);
+        Press(speed);var list=FindChild<ListBox>(cover);list.SelectedIndex=Array.IndexOf(Plan.Speeds,4000);Press(LastAction());
+        Require(!P.AutoSpeed && P.Speed==4000 && DisplayedSpeed()=="4000","manual selection exits automatic speed mode");
+    }
     async Task CheckSpeedReuse(){
         string lost=Path.Combine(store.Root,"fail-connect"),attempts=Path.Combine(store.Root,"attempts.txt"),
             off=Path.Combine(store.Root,"power-off");
@@ -145,21 +198,21 @@ namespace ChipFlow {
         int before=File.ReadAllLines(attempts).Length;
         Require(P.Speed==4000 && DisplayedSpeed()=="4000" && S.State==Phase.Idle,"speed reuse case starts at 4000 kHz");
         File.WriteAllText(lost,"1");Press(go);await WaitUntil(()=>Retrying);
-        Require(DisplayedSpeed()=="1000" && retryNumber==1 && P.Speed==4000,"4000 kHz fallback appears in the actual speed field");
+        Require(DisplayedSpeed()=="2000" && retryNumber==1 && P.Speed==4000,"4000 kHz fallback appears in the actual speed field");
         await WaitUntil(()=>Monitoring && S.Index==1);
-        Require(P.Speed==1000 && DisplayedSpeed()=="1000" && Disk.Read<Plan>(store.FlowPath(P.Id)).Speed==1000,
+        Require(P.Speed==2000 && DisplayedSpeed()=="2000" && Disk.Read<Plan>(store.FlowPath(P.Id)).Speed==2000,
             "successful first retry becomes workflow clock while monitoring");
         Snap("retained");
         File.WriteAllText(off,"");await WaitUntil(()=>Monitoring && detector.Detached);File.Delete(off);
         await WaitUntil(()=>Monitoring && S.Index==2);
         var calls=File.ReadAllLines(attempts).Skip(before).ToArray();
-        Require(calls.Length==3 && calls[0].Contains("-Speed 4000 ") && calls[1].Contains("-Speed 1000 ") &&
-            calls[2].Contains("-Speed 1000 ") && calls[2].Contains("image.bin") && S.Done==2,
+        Require(calls.Length==3 && calls[0].Contains("-Speed 4000 ") && calls[1].Contains("-Speed 2000 ") &&
+            calls[2].Contains("-Speed 2000 ") && calls[2].Contains("image.bin") && S.Done==2,
             "next firmware and different model immediately use the saved clock with zero extra attempts");
         Press(go);await WaitUntil(()=>!Monitoring && go.IsEnabled);EndRound();Press(LastAction());
         var restored=Disk.Read<Plan>(store.FlowPath(P.Id));ChangePlan(restored);
         Press(L.English?chinese:english);
-        Require(DisplayedSpeed()=="1000" && P.Speed==1000 && Disk.Digest(otherId)==otherHash,
+        Require(DisplayedSpeed()=="2000" && P.Speed==2000 && Disk.Digest(otherId)==otherHash,
             "reopen and switch language preserve learned speed without affecting other workflows");
         Press(L.English?chinese:english);
         Press(speed);var list=FindChild<ListBox>(cover);list.SelectedIndex=Array.IndexOf(Plan.Speeds,4000);Press(LastAction());
@@ -167,11 +220,11 @@ namespace ChipFlow {
             "manual speed selection overrides the learned value");
         File.WriteAllText(Path.Combine(store.Root,"fail-verify"),"");
         queue.SelectedIndex=5;Press(startHere);await WaitUntil(()=>Retrying);
-        Require(retrySeconds==2 && DisplayedSpeed()=="1000","verification failure keeps longer safety countdown");
+        Require(retrySeconds==2 && DisplayedSpeed()=="2000","verification failure keeps longer safety countdown");
         await WaitUntil(()=>S.State==Phase.Completed && go.IsEnabled);
         var checkpoint=Disk.Read<Session>(store.SessionPath);checkpoint.Check();
-        Require(P.Speed==1000 && DisplayedSpeed()=="1000" && checkpoint.State==Phase.Completed &&
-            checkpoint.Done==1 && checkpoint.Plan.Speed==1000 && Disk.Read<Plan>(store.FlowPath(P.Id)).Speed==1000,
+        Require(P.Speed==2000 && DisplayedSpeed()=="2000" && checkpoint.State==Phase.Completed &&
+            checkpoint.Done==1 && checkpoint.Plan.Speed==2000 && Disk.Read<Plan>(store.FlowPath(P.Id)).Speed==2000,
             "lower speed saved on last chip without resetting completed progress");
         Press(go);
     }
@@ -202,16 +255,16 @@ namespace ChipFlow {
         Require(DisplayedSpeed()=="4000" && P.Speed==8000 && checkpoint.Plan.Speed==8000 && !speed.IsEnabled,
             "speed field previews first retry while persistent speed stays unchanged");
         await WaitUntil(()=>Retrying && retryNumber==2);
-        Require(DisplayedSpeed()=="1000" && P.Speed==8000 && !speed.IsEnabled,"speed field follows the second retry and is read-only");
+        Require(DisplayedSpeed()=="2000" && P.Speed==8000 && !speed.IsEnabled,"speed field follows the second retry and is read-only");
         Snap("retry");
         await WaitUntil(()=>Monitoring && S.Done==1 && voltage.HasValue);
         var sequence=File.ReadAllLines(attempts).Skip(before).ToArray();
         Require(sequence.Length==3 && sequence[0].Contains("-Speed 8000 ") && sequence[1].Contains("-Speed 4000 ") &&
-            sequence[2].Contains("-Speed 1000 ") && sequence.All(a=>a.Contains("-Device STM32F103C8 ") && a.EndsWith("LoadFile image.hex")) &&
-            P.Speed==1000 && Disk.Read<Plan>(store.FlowPath(P.Id)).Speed==1000,"two automatic retries preserve firmware and probe and retain successful SWD clock");
+            sequence[2].Contains("-Speed 2000 ") && sequence.All(a=>a.Contains("-Device STM32F103C8 ") && a.EndsWith("LoadFile image.hex")) &&
+            P.Speed==2000 && Disk.Read<Plan>(store.FlowPath(P.Id)).Speed==2000,"two automatic retries preserve firmware and probe and retain successful SWD clock");
         checkpoint=Disk.Read<Session>(store.SessionPath);checkpoint.Check();
-        Require(DisplayedSpeed()=="1000" && checkpoint.Plan.Speed==1000 && checkpoint.Done==1 &&
-            buffer.ToString().Contains(String.Format(L.SpeedRetained,8000,1000)),"workflow speed and successful progress share a restart checkpoint");
+        Require(DisplayedSpeed()=="2000" && checkpoint.Plan.Speed==2000 && checkpoint.Done==1 &&
+            buffer.ToString().Contains(String.Format(L.SpeedRetained,8000,2000)),"workflow speed and successful progress share a restart checkpoint");
         Require(S.Index==5 && S.Cycle==2 && S.Done==1 && S.HasNext && !cycleForever.IsEnabled,"infinite one-row queue waits for a real swap after retry");
         Snap("continuous");await Task.Delay(1000);
         Require(calls()==before+3 && S.Done==1,"no automatic write on the same powered target");
@@ -219,15 +272,15 @@ namespace ChipFlow {
         File.WriteAllText(identical,"");File.Delete(off);
         await WaitUntil(()=>Monitoring && S.Done==2);
         File.Delete(identical);
-        Require(S.Cycle==3 && calls()==before+4 && File.ReadAllLines(attempts).Last().Contains("-Speed 1000 ") &&
-            buffer.ToString().Contains(L.AlreadyMatches),"next infinite cycle uses 1000 kHz immediately and identical contents count once");
+        Require(S.Cycle==3 && calls()==before+4 && File.ReadAllLines(attempts).Last().Contains("-Speed 2000 ") &&
+            buffer.ToString().Contains(L.AlreadyMatches),"next infinite cycle uses 2000 kHz immediately and identical contents count once");
         Press(go);await WaitUntil(()=>!Monitoring && go.IsEnabled);
         Press(cycleForever);
         Require(!P.RepeatForever && P.Cycles==3 && S.Done==2 && S.Total==3,"stop infinite mode while paused keeps completed chips");
         EndRound();Press(LastAction());P.Speed=4000;Changed();cycleInput.Text="1";
         before=calls();File.WriteAllText(lost,"1");Press(go);await WaitUntil(()=>Retrying);
-        Require(DisplayedSpeed()=="1000" && retrySeconds==1 && P.Speed==4000,
-            "4000 kHz target failure previews 1000 kHz without a redundant 4000 attempt");
+        Require(DisplayedSpeed()=="2000" && retrySeconds==1 && P.Speed==4000,
+            "4000 kHz target failure previews 2000 kHz without a redundant 4000 attempt");
         Press(go);
         await WaitUntil(()=>!Retrying && go.IsEnabled);await Task.Delay(1400);
         Require(calls()==before+1 && S.Done==0 && S.State==Phase.Failed && !Monitoring,"stopping a retry cancels all pending writes");
@@ -243,9 +296,9 @@ namespace ChipFlow {
         Require(calls()==before+5 && !Monitoring && S.State==Phase.Failed && S.Done==0 && buffer.ToString().Contains(L.RetryLimit),
             "persistent connection failure stops after two retries");
         Require(File.ReadAllLines(attempts).Skip(before+2).Select(a=>a.Split(new[]{"-Speed "},StringSplitOptions.None)[1].Split(' ')[0])
-            .SequenceEqual(new[]{"4000","1000","500"}) && DisplayedSpeed()=="4000" && P.Speed==4000 &&
+            .SequenceEqual(new[]{"4000","2000","1000"}) && DisplayedSpeed()=="4000" && P.Speed==4000 &&
             Disk.Read<Plan>(store.FlowPath(P.Id)).Speed==4000 && Disk.Read<Session>(store.SessionPath).Plan.Speed==4000,
-            "all failed retries 4000 to 1000 to 500 leave workflow and session speed unchanged");
+            "all failed retries 4000 to 2000 to 1000 leave workflow and session speed unchanged");
         File.WriteAllText(unknown,"");Press(go);
         await WaitUntil(()=>!Retrying && !S.Busy && go.IsEnabled);File.Delete(unknown);
         Require(calls()==before+6 && S.State==Phase.Failed && S.Done==0,"ambiguous LoadFile never automatically retries");
@@ -337,6 +390,7 @@ namespace ChipFlow {
             int broken;
             Press(newFlow);Press(newFlow);
             Require(P.Id=="" && store.All(out broken).Count==0 && cover.Visibility==Off,"blank workflows leave no library entries");
+            Require(P.AutoSpeed,"new workflows request automatic SWD speed");
             pref.Sound=true;RefreshAll();Snap("empty");
             var paths=new[]{"Motor_Control_v2.3.hex","Sensor_Node_01.bin","Display_Driver.elf","Gateway_BLE_v1.2.hex","Relay_Board_02.bin","Power_Control.hex"}.Select(n=>Path.Combine(store.Root,n)).ToArray();
             foreach(var file in paths)File.WriteAllBytes(file,new byte[48310]);
@@ -346,6 +400,8 @@ namespace ChipFlow {
             Require(Plan.CorrectId(originalId) && P.Name=="Motor_Control_v2.3" && !S.Dirty && cover.Visibility==Off,"first firmware names workflow without a dialog");
             Require(store.All(out broken).Single().Plan.Items.Count==6,"batch immediately in library");
             Assign("STM32F103C8");Require(P.Device(P.Items[2])=="STM32F103C8","shared model");
+            Require(autoRate.IsVisible && DisplayedSpeed()==L.RatePending,"Cortex-M enables the pending speed display");
+            Press(autoRate);Require(!P.AutoSpeed && DisplayedSpeed()=="4000","manual speed restored");
             CheckModelFrame("normal");
             var oldWidth=Width;var oldHeight=Height;
             Width=MinWidth;Height=MinHeight;await Task.Delay(120);
@@ -418,7 +474,7 @@ namespace ChipFlow {
             EndRound();Press(LastAction());Require(S.State==Phase.Idle && S.Index==0,"end round reset");
             Require(File.GetLastWriteTimeUtc(store.FlowPath(originalId))==lockedTime,"swap and reset checkpoints leave workflow timestamps intact");
             Press(autoSwitch);
-            await CheckCycles();await CheckContinuousAndRetry();await CheckSpeedReuse();pref.Sound=true;
+            await CheckCycles();await CheckContinuousAndRetry();await CheckSpeedReuse();await CheckAutomaticClock();pref.Sound=true;
             S.Start();S.Finish(true,"");RefreshAll();await Task.Delay(100);Snap("swap");
             Width=MinWidth;Height=MinHeight;await Task.Delay(200);Snap("small");
             S.Start();S.Finish(false,L.LinkFailed);RefreshAll();await Task.Delay(100);Snap("failed");

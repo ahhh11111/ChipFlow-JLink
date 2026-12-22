@@ -25,7 +25,7 @@ namespace ChipFlow {
     }
     void NewPlan(){
         if(!CanSwitch())return;
-        try{ChangePlan(new Plan());}
+        try{ChangePlan(new Plan{AutoSpeed=true});}
         catch(Exception ex){Notice(L.OpenFailed,ex.Message);}
     }
     void NamePlan(bool copy){

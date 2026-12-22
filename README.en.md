@@ -35,7 +35,11 @@ Use **Pause auto-flash** while waiting or **Pause after chip** during a write. C
 
 ChipFlow retries the same chip up to twice on connection failures or explicit programming or verification failures. Keep it connected during the countdown or select **Stop retries**. Power changes, a missing probe, timeouts and uncertain results stop the batch at the current row. A complete success receipt with matching contents counts once.
 
-When a 4000 kHz SWD connection fails, the first retry goes straight to 1000 kHz. The speed field shows the retry clock. A successful retry keeps that speed for subsequent chips, cycles and future runs of this workflow. Cancelling or exhausting retries leaves the original setting intact. Pause to select a different speed manually.
+## Automatic SWD speed
+
+New workflows enable **Auto** beside the speed field for Cortex-M devices on SWD. Click it to enable testing in an older workflow. ChipFlow compares repeated register reads at each speed and uses the highest consecutive passing step. It checks again before every download. A successful receipt saves both connection and transfer speeds for this workflow, model and probe. Select a speed in the field for manual control.
+
+With a manual setting of 4000 kHz, ordinary connection failures trigger retries at **2000 and 1000 kHz**. If the debug port responds but the core is unavailable after a swap, ChipFlow waits for reset recovery and retries at the same speed. Keep power connected during retries and wait for success before swapping chips.
 
 ## Reuse your setup
 

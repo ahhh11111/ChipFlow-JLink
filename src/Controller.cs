@@ -160,10 +160,36 @@ namespace ChipFlow {
     void ShowPorts(){
         PopupMenu(port,Plan.Ports.Select(v=>ButtonText(v,()=>{if(P.Port!=v){P.Port=v;Changed();}},P.Port==v?"check":null,"flat")),port.ActualWidth);
     }
+    bool CanTest(Firmware f){
+        return f!=null && SwdClock.Supported(P,db.Lookup(P.Device(f)));
+    }
+    int SavedSpeed(Firmware f){
+        var probeNow=db.Choose(PreferredSerial);
+        return probeNow==null?0:ClockRecord.Find(pref,P,probeNow.Serial,P.Device(f));
+    }
+    void ToggleSpeedTest(){
+        if(Frozen || reading || !CanTest(S.Picked))return;
+        P.AutoSpeed=!P.AutoSpeed;
+        if(P.AutoSpeed){
+            var selected=db.Choose(PreferredSerial);
+            if(selected!=null){
+                ClockRecord.Set(pref,P,selected.Serial,P.Device(S.Picked),0);
+                SavePreferences();
+            }
+        }
+        Changed();
+    }
     void UpdateSpeed(){
-        int rate=AttemptSpeed;
-        bool reduced=rate<P.Speed;
-        string text=rate.ToString();
+        bool available=CanTest(S.Picked),automatic=available && P.AutoSpeed;
+        autoRate.Visibility=available?On:Off;
+        autoRate.Content=T(L.AutoRate,11.5,automatic?Teal:Sub,true);
+        autoRate.Background=B(automatic?Foam:White);autoRate.BorderBrush=B(automatic?"#9FD7CD":Line);
+        autoRate.IsEnabled=!Frozen && !reading;
+        AutomationProperties.SetName(autoRate,L.AutoRate+" · "+(automatic?L.On:L.Off));
+        int saved=automatic?SavedSpeed(S.Picked):P.Speed;
+        int rate=runningRate??saved;
+        bool reduced=rate>0 && rate<saved;
+        string text=rate==0?(runningRate.HasValue?L.RateTesting:L.RatePending):rate.ToString();
         if(reduced){
             var field=G("*,a");
             At(field,T(text,14,Teal,true));
@@ -174,11 +200,14 @@ namespace ChipFlow {
         speed.BorderBrush=B(reduced?Green:"#D8E1E7");
         // The live clock must remain readable even while edits are locked.
         speed.Opacity=Frozen && !reduced?0.82:1.0;
-        speed.ToolTip=reduced?String.Format(L.ReducedSpeed,P.Speed,rate):L.LinkSpeed;
+        speed.ToolTip=automatic?(rate==0?L.RateTip:String.Format(L.AutoClockHint,rate)):
+            reduced?String.Format(L.ReducedSpeed,P.Speed,rate):L.LinkSpeed;
         AutomationProperties.SetName(speed,L.Speed+" · "+text);
     }
     void ShowSpeeds(){
-        ChooseList(L.ChooseSpeed,Plan.Speeds.Select(n=>n+" kHz").ToArray(),Array.IndexOf(Plan.Speeds,P.Speed),i=>{if(P.Speed!=Plan.Speeds[i]){P.Speed=Plan.Speeds[i];Changed();}});
+        ChooseList(L.ChooseSpeed,Plan.Speeds.Select(n=>n+" kHz").ToArray(),Array.IndexOf(Plan.Speeds,CanTest(S.Picked) && P.AutoSpeed?SavedSpeed(S.Picked):P.Speed),i=>{
+            if(P.Speed!=Plan.Speeds[i] || P.AutoSpeed){P.AutoSpeed=false;P.Speed=Plan.Speeds[i];Changed();}
+        });
     }
     void DeviceDialog(){
         if(!device.IsEnabled || nativeOpen || Frozen || reading)return;
@@ -235,20 +264,22 @@ namespace ChipFlow {
             string issue=db.Issue(P,f);
             note=Describe(f);
             if(S.Busy){
-                key="bolt";title=(retryNumber>0?RetryLabel:L.Flashing)+" · "+which;
+                key="bolt";title=(runningRate==0?L.TestingTitle:retryNumber>0?RetryLabel:L.Flashing)+" · "+which;
                 note=L.KeepConnected+note;symbol="wait";btn=elapsed.Elapsed.ToString(@"mm\:ss")+L.Busy;
             }else if(S.State==Phase.Swap){
                 title=L.InsertNext+which;
                 key="swap";bg="#123F43";symbol="check";btn=L.ConfirmSwap;
                 if(Monitoring){
                     if(!detector.Detached){title=String.Format(L.WaitOff,S.PreviousChip);note=L.NextFile+note;}
+                    else if(detector.WaitingReset){title=L.WaitReset;key="wait";}
                     else if(detector.Stabilizing){title=String.Format(L.Settling,S.Index+1);key="bolt";}
                     symbol="pause";btn=monitor.IsCancellationRequested?L.Pausing:L.PauseWatch;
                 }else if(issue!=""){note=issue;btn=L.CheckSettings;symbol="config";}
                 else if(pref.AutoSwap){title=L.Paused+which;btn=L.ResumeWatch;symbol="play";}
             }else if(Retrying){
                 title=String.Format(L.RetryEta,retrySeconds,S.Index+1);
-                note=(S.Error==L.LinkFailed?L.RetryLink:L.RetryWrite)+"   ·   "+RetryLabel;
+                note=(S.Error==L.CoreNotReady?L.Recovering:S.Error==L.BadClock?L.SpeedFail:S.Error==L.LinkFailed?L.RetryLink:L.RetryWrite)+"   ·   "+RetryLabel;
+                if(retryResetLow)title=L.WaitReset+" · "+which;
                 key="refresh";color="#FFD684";bg="#484033";btn=retryWait.IsCancellationRequested?L.Pausing:L.CancelRetry;symbol="pause";
             }else if(S.State==Phase.Failed){
                 title=L.WriteUnconfirmed+" · "+which;
@@ -326,19 +357,35 @@ namespace ChipFlow {
         Result result;
         var batch=S;
         var serial=probeNow.Serial;
+        bool automatic=P.AutoSpeed && CanTest(f);
+        int rate=automatic?SavedSpeed(f):P.Speed;
+        int attach=automatic?ClockRecord.FindConnection(pref,P,serial,P.Device(f)):SwdClock.AttachKhz;
+        int startRate=rate,startAttach=attach;
+        int drops=0;
         var chipTimer=Stopwatch.StartNew();
         for(retryNumber=0;;){
             if(!Remember()){
-                S.Finish(false,L.CannotCheckpoint);retryNumber=0;RefreshAll();return;
+                S.Finish(false,L.CannotCheckpoint);retryNumber=0;runningRate=null;RefreshAll();return;
             }
-            var attempt=P;
-            if(retryNumber>0){
-                attempt=P.Clone();
-                attempt.Speed=AttemptSpeed;
-            }
-            Log(cycleTag+L.Flash+L.StartedChip+num+L.ChipSeparator+Describe(f),(P.Name==""?L.NewWorkflow:P.Name)+"  USB "+serial);
+            runningRate=rate;
             elapsed.Restart();clock.Start();RefreshAll();
-            try{result=await Task.Run(()=>engine.Run(db,attempt,f,serial,pref.Timeout,expectedMv));}
+            try{
+                result=null;
+                if(automatic && rate==0){
+                    Log(L.TestingTitle+" · "+P.Device(f));
+                    var test=await Task.Run(()=>engine.Measure(db,P,f,serial,expectedMv,attach));
+                    if(test.Rate==0)result=test;
+                    else{
+                        Log(test.Message);rate=test.Rate;expectedMv=test.SupplyMv;
+                        runningRate=rate;RefreshAll();
+                    }
+                }
+                if(result==null){
+                    var attempt=P.Clone();attempt.Speed=rate;
+                    Log(cycleTag+L.Flash+L.StartedChip+num+L.ChipSeparator+Describe(f),(P.Name==""?L.NewWorkflow:P.Name)+"  USB "+serial);
+                    result=await Task.Run(()=>engine.Run(db,attempt,f,serial,pref.Timeout,expectedMv,automatic,attach));
+                }
+            }
             catch(Exception ex){result=new Result{Message=ex.Message,Raw=ex.ToString()};}
             elapsed.Stop();clock.Stop();
             S.Finish(result.Ok,result.Message);
@@ -346,16 +393,33 @@ namespace ChipFlow {
             // A retry is a preview until Commander confirms success. Persist the
             // lower rate and the new cursor together, including on the final row.
             int previousSpeed=P.Speed;
-            if(result.Ok && P.Port=="SWD" && attempt.Speed<previousSpeed){
-                P.Speed=attempt.Speed;
-                S.Dirty=true;
+            if(result.Ok && automatic && (rate!=startRate || attach!=startAttach)){
+                ClockRecord.Set(pref,P,serial,P.Device(f),rate,attach);
+                SavePreferences();Log(String.Format(L.RateConfirmed,rate));
+            }else if(result.Ok && !automatic && P.Port=="SWD" && rate<previousSpeed){
+                P.Speed=rate;S.Dirty=true;
             }
             checkpoint=Remember();
             if(checkpoint && P.Speed!=previousSpeed)
                 Log(String.Format(L.SpeedRetained,previousSpeed,P.Speed));
             if(!checkpoint || result.Ok || !result.CanRetry || pauseAfterChip || closing || cover.Visibility==On)break;
             if(retryNumber>=RetryPolicy.Limit){Log(L.RetryLimit);break;}
-            retryNumber++;
+            // A powered debug port with an unavailable core needs reset recovery,
+            // not a slower data clock. Preserve the previous qualified speed.
+            if(!result.CoreNotReady){
+                if(automatic && (!result.BeforeDownload || result.GuardFailed)){
+                    int lower=SwdClock.Lower(rate);
+                    if(lower==0)break;
+                    rate=lower;
+                }else if(automatic){
+                    // An ordinary failure before the clock change concerns the
+                    // initial connection. Keep the proven transfer rate intact.
+                    int lower=SwdClock.Lower(rate>0?Math.Min(attach,rate):attach);
+                    if(lower==0)break;
+                    attach=lower;Log(String.Format(L.AttachFallback,attach));
+                }else rate=RetryPolicy.Speed(P,++drops);
+            }
+            retryNumber++;runningRate=rate;
             expectedMv=await WaitForRetry(result,serial);
             if(closing)return;
             if(!expectedMv.HasValue || pauseAfterChip || cover.Visibility==On || reading || nativeOpen || Frozen ||
@@ -363,7 +427,7 @@ namespace ChipFlow {
             S.Start();
         }
         if(retryNumber>0)Log(String.Format(L.TotalChipTime,chipTimer.Elapsed.TotalSeconds));
-        retryNumber=0;
+        retryNumber=0;runningRate=null;
         if(!checkpoint){
             Log(L.SaveProgressFailed);
             Notice(L.ProgressErrorTitle,L.ProgressErrorDetail);

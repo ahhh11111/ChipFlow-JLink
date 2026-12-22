@@ -30,7 +30,7 @@ namespace ChipFlow {
     }
     string VoltageStatus(){
         string value=voltage.HasValue?(voltage.Value/1000.0).ToString("0.00")+" V":"—";
-        return "VTref  "+value+"   ·   "+(detector.Stabilizing?L.StableCheck:detector.Detached?L.AwaitInsert:L.AwaitRemoval);
+        return "VTref  "+value+"   ·   "+(detector.WaitingReset?L.WaitReset:detector.Stabilizing?L.StableCheck:detector.Detached?L.AwaitInsert:L.AwaitRemoval);
     }
     async void BeginMonitoring(){
         if(!pref.AutoSwap || closing || Frozen || reading || nativeOpen || cover.Visibility==On || S.State!=Phase.Swap)return;
@@ -53,7 +53,7 @@ namespace ChipFlow {
                     if(timer.ElapsedMilliseconds>SwapDetector.MaxGapMs && !voltage.HasValue)throw new IOException(L.SamplingGap);
                     bool detached=detector.Detached;
                     voltage=mv;
-                    if(detector.Observe(mv,timer.ElapsedMilliseconds)){
+                    if(detector.Observe(mv,timer.ElapsedMilliseconds,reader.ResetLow)){
                         ready=mv;break;
                     }
                     if(!detached && detector.Detached)Log(L.DetachedLog);

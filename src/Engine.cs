@@ -94,15 +94,15 @@ namespace ChipFlow {
 
     public class CmdResult {public int Exit;public string Output="";public bool TimedOut;}
     public class Result {
-        public bool Ok, CanRetry, BeforeDownload;
+        public bool Ok, CanRetry, BeforeDownload, CoreNotReady, GuardFailed;
+        public int Rate;
         public int SupplyMv;
         public string Message="",Raw="",Serial="";
     }
     public static class RetryPolicy {
         public const int Limit=2;
-        // Skip every step at or above the speed that just failed. In particular,
-        // a 4000 kHz connection failure should go straight to 1000 kHz.
-        static readonly int[] SwdFallback={4000,1000,500,200,100};
+        // Keep 2000 kHz between 4000 and 1000 for manual SWD retries.
+        static readonly int[] SwdFallback={4000,2000,1000,500,200,100};
         public static int Speed(Plan plan,int retry){
             int speed=plan.Speed;
             if(plan.Port!="SWD" || retry<=0)return speed;
@@ -118,7 +118,7 @@ namespace ChipFlow {
         }
     }
 
-    public sealed class Commander {
+    public sealed partial class Commander {
         readonly Store store;
         public Commander(Store store){this.store=store;}
         public static string Find(){
@@ -237,6 +237,14 @@ namespace ChipFlow {
                 bool unsafeState=Regex.IsMatch(output,@"(?i)\b(?:protected|protection|locked|unlock|secured|denied|timed out|timeout|connection lost|erase failed|invalid address|out of range)\b");
                 result.CanRetry=r.Exit!=0 && !low && !unsafeState && (result.BeforeDownload || rejected) &&
                     Regex.IsMatch(output,@"(?im)^Script processing completed\b");
+                result.CoreNotReady=result.CanRetry && result.BeforeDownload &&
+                    Regex.IsMatch(output,@"(?i)Found SW-DP|DAP initialized successfully") &&
+                    Regex.IsMatch(output,@"(?i)Invalid implementer code read from CPUIDVal.*0x00|Could not find core in Coresight setup");
+                if(result.CoreNotReady)result.Message=L.CoreNotReady;
+                if(r.Exit!=0 && !low && !unsafeState && SwdClock.GuardRejected(output) &&
+                    Regex.IsMatch(output,@"(?im)^Script processing completed\b")){
+                    result.BeforeDownload=result.CanRetry=result.GuardFailed=true;result.Message=L.BadClock;
+                }
                 return result;
             }
             if(!download.Success || !ok ||
@@ -247,7 +255,7 @@ namespace ChipFlow {
             bool matched=banks.Count>0 && banks.Cast<Match>().All(b=>Regex.IsMatch(b.Value,@"(?i)Skipped\.\s*Contents already match\b"));
             result.Ok=true;result.Message=matched?L.AlreadyMatches:L.WriteSuccess;return result;
         }
-        public Result Run(Library db,Plan plan,Firmware f,string serial,int timeout,int? expectedMv=null){
+        public Result Run(Library db,Plan plan,Firmware f,string serial,int timeout,int? expectedMv=null,bool testedClock=false,int attach=SwdClock.AttachKhz){
             string issue=db.Issue(plan,f);
             if(issue!="")throw new InvalidDataException(issue);
             string addr=db.Address(plan,f),script=Script(plan,f,addr);
@@ -258,7 +266,14 @@ namespace ChipFlow {
             if(live.Warning!="")throw new IOException(live.Warning);
             var probe=live.Choose(serial);
             if(probe==null)throw new IOException(L.MissingPinnedProbe);
-            string args=Arguments(plan,f,probe.Serial);
+            var connect=plan;
+            if(testedClock){
+                if(!SwdClock.Supported(plan,db.Lookup(plan.Device(f))) || !Plan.Speeds.Contains(plan.Speed))
+                    throw new InvalidDataException(L.InvalidArguments);
+                connect=plan.Clone();connect.Speed=Math.Min(SwdClock.Connection(attach),plan.Speed);
+                script=SwdClock.Guard(plan.Speed,connect.Speed,script);
+            }
+            string args=Arguments(connect,f,probe.Serial);
             string dir=NewFolder(store), image="image"+f.Extension;
             try{
                 string copy=Path.Combine(dir,image);
@@ -267,18 +282,17 @@ namespace ChipFlow {
                 using(var locked=File.Open(copy,FileMode.Open,FileAccess.Read,FileShare.Read)){
                     if(locked.Length!=f.Length || Disk.Digest(locked)!=f.Hash)throw new InvalidDataException(L.ChangedDigest);
                     // Check again after file staging so a stale voltage sample cannot trigger a write.
-                    int supply=0;
-                    if(expectedMv.HasValue){
-                        using(var meter=new ProbeVoltage(store,db.Path,probe.Serial)){
-                            supply=meter.Read();
-                            if(!SwapDetector.Powered(supply,expectedMv.Value))throw new IOException(L.VoltageChanged);
-                        }
-                    }
+                    int supply=expectedMv.HasValue || testedClock?CheckSupply(db.Path,probe.Serial,expectedMv??0):0;
                     var r=Interpret(Execute(db.Path,dir,args,Math.Max(30,Math.Min(timeout,1800))));
+                    // A successful LoadFile cannot establish which speed was used on its own.
+                    if(testedClock && r.Ok && !SwdClock.GuardConfirmed(r.Raw,plan.Speed)){
+                        r.Ok=false;r.CanRetry=false;r.Message=L.NoSuccessReceipt;
+                    }
                     r.Raw=summary+"\n"+args+"\n"+r.Raw;r.Serial=probe.Serial;r.SupplyMv=supply;
                     return r;
                 }
-            }finally{Cleanup(dir,image);}
+            }catch(ResetPending reset){return reset.Failure;}
+            finally{Disk.Delete(Path.Combine(dir,"reference.bin"));Cleanup(dir,image);}
         }
     }
 }

@@ -28,11 +28,23 @@ A probe name in the header means the probe was found on USB. Check target power 
 
 A custom BIN address persists when you switch models or replace one BIN with another. Review it again after either change. Clear the field and move focus away, or click the reset icon to restore the device default. ChipFlow checks BIN bounds when flash region data is available.
 
-The default interface is SWD at 4000 kHz. JTAG is also supported. **Run after flashing** defaults to on. Turning it off requests reset and halt. Interface, speed and run settings apply to the whole workflow.
+SWD is the default interface. JTAG is also supported. **Run after flashing** defaults to on. Turning it off requests reset and halt. Interface and run settings apply to the whole workflow.
 
 ![Quick search reads the installed J-Link device catalog.](images/models.en.png)
 
-## Choose a starting chip
+## Automatic SWD speed
+
+New workflows enable **Auto** for SWD devices listed as Cortex-M in the installed catalog. Existing workflows retain their settings. To enable testing, click **Auto** beside the speed field. When the field shows **Test on start**, connect the board and start flashing as usual.
+
+1. ChipFlow normally connects at 1000 kHz. It uses [J-Link Commander](https://kb.segger.com/J-Link_Commander) to read the core CPUID register and compares the result 32 times at each speed. The first mismatch ends the sweep. ChipFlow selects the highest consecutive passing step. The test may reset or briefly halt the core. It does not write firmware.
+2. ChipFlow checks the selected speed eight times before each download. A failed check blocks that download. Only a successful write or a complete receipt for matching firmware saves the connection and download speeds locally for the workflow, model and probe. Subsequent chips skip the full test.
+3. The field shows the requested download speed in kHz. Throughput also depends on wiring, the probe and flash programming time. After changing the fixture or wiring, select the relevant model and turn **Auto** off and back on to retest. Workflow packages carry the Auto setting. Measured speeds stay on this computer.
+
+![The speed field displays the selected download rate for this model.](images/auto-ready.en.png)
+
+Select a number in the speed field to switch to manual control. The manual speed applies to the whole workflow and defaults to 4000 kHz. JTAG and devices without a known Cortex-M core use manual settings.
+
+## Choose a starting point
 
 **Flashing starts immediately without a second prompt.** Check the file, model, address, interface, probe and cycle settings first. Keep power and connections stable during writes.
 
@@ -58,12 +70,16 @@ Each cycle starts at the chosen row and skips earlier rows. The status panel sho
 
 ## Automatic retries
 
-ChipFlow retries the same chip up to twice. Connection failures before download use delays of about 1 and 2 seconds. Explicit programming or verification failures use delays of about 2 and 3 seconds. ChipFlow checks the probe and waits for stable power. Keep the chip connected during the countdown. Click **Stop retries** or open the log to cancel a pending retry.
+ChipFlow retries the same chip up to twice. Ordinary connection failures use delays of about 1 and 2 seconds. Explicit programming or verification failures use delays of about 2 and 3 seconds. ChipFlow checks the probe and waits for stable power. Keep the chip connected during the countdown. Click **Stop retries** or open the log to cancel a pending retry.
+
+**Waiting for core** means the debug port responded but the core was unavailable. Keep the chip connected. ChipFlow waits about five seconds and tries the same speed again. If the probe reports reset low, ChipFlow waits for release and at least 3.5 seconds of stability. If reset stays low for about 12 seconds, check the reset circuit and power supply.
+
+![ChipFlow retains the current speed and queue position during reset recovery.](images/recover.en.png)
 
 ![The speed field highlights the next retry clock. The status panel shows the chip and countdown.](images/retry.en.png)
 
-- **Watch the speed field.** Each SWD retry selects the next lower value from 4000, 1000, 500, 200 and 100 kHz. The minimum is 100 kHz. A failed 4000 kHz connection goes straight to 1000 kHz and then to 500 kHz if needed. JTAG keeps its speed.
-- **Only a successful retry changes the workflow.** Subsequent chips, cycles and future runs of this workflow use the successful clock. Other workflows stay unchanged. Cancelling or exhausting retries restores the original setting. Pause detection to choose another speed manually.
+- **Manual speed.** SWD steps down through 4000, 2000, 1000, 500, 200 and 100 kHz. A failed 4000 kHz connection goes to 2000 kHz first, then 1000 kHz. JTAG keeps its speed.
+- **Automatic speed.** Ordinary connection failures lower the initial connection speed. Failed readback checks or explicit programming or verification failures lower the transfer speed. Both modes keep the new rate only after success. Cancelling or exhausting retries leaves the previous setting intact.
 - **Check the time per chip.** After a retry the log shows each attempt and the total time including retry delays. Time spent swapping chips is excluded.
 - The batch stops after both retries fail, or if power changes, the probe disappears, the command times out, protection is reported or the result is uncertain. Check the chip and log before clicking **Retry chip**. Closing the app cancels a pending countdown.
 - Only a complete success receipt advances the queue. If all reported banks say `Contents already match`, the log records the skipped write and the chip counts once. Probe cache compatibility warnings stay in the log.
@@ -81,7 +97,7 @@ ChipFlow retries the same chip up to twice. Connection failures before download 
 ![After a sustained voltage drop, the prompt changes to the next chip.](images/insert.en.png)
 
 > [!WARNING]
-> ChipFlow senses power changes and cannot identify a physical chip. **Power cycling the same chip can overwrite it with the next file.** Pause before troubleshooting power, adjusting contacts or reinserting a chip. If VTref is fixed, remains high during swaps or power is unreliable, turn off automatic detection. Check each swap before clicking **Chip swapped · Go**.
+> Swap detection uses power changes. The CPUID register used in speed tests identifies the core type and cannot distinguish physical chips. **Cycling power on the same chip can overwrite it with the next file.** Pause before troubleshooting power, adjusting contacts or reinserting a chip. If VTref is fixed, remains high during swaps or power is unreliable, turn off automatic detection. Check each swap before clicking **Chip swapped · Go**.
 
 ChipFlow uses [ShowHWStatus](https://kb.segger.com/J-Link_Commander#ShowHWStatus) on the selected probe to read [VTref](https://kb.segger.com/VTref). It requires at least three samples at or below 0.30 V spanning at least 0.45 seconds. It then requires at least four samples between 1.20 and 5.50 V over at least 0.90 seconds with at most 0.12 V of variation. These are detection thresholds. Follow your hardware specifications for supply settings. The app rechecks the probe and voltage before an automatic write.
 

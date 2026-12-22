@@ -20,7 +20,7 @@ Install the [J-Link software package](https://www.segger.com/downloads/jlink/) b
 ~~~
 
 - Core tests read the installed catalog and enumerate USB probes. A test double exercises the program arguments, staged firmware, failures and recovery. No programming commands are sent to target hardware.
-- The UI suite runs twice with the same executable, testing the Chinese default and a saved English preference. It checks window edges, model field borders at 100% to 200% scale, direct starts, finite and continuous runs, swaps between cycles, live retry speed, clock persistence on success and rollback on cancellation, language switching, workflow persistence, duplication, import, deletion, custom starting rows, automatic and manual swaps, pause, resume and errors. A test double handles writes. Screenshots are under `bin\screenshots` by language.
+- The UI suite runs twice with the same executable, testing the Chinese default and a saved English preference. It checks window edges, model field borders at 100% to 200% scale, direct starts, finite and continuous runs, swaps between cycles, reset recovery, SWD speed tests, readback mismatch handling, separate connection and transfer rates and rollback on cancellation, language switching, workflow persistence, duplication, import, deletion, custom starting rows, automatic and manual swaps, pause, resume and errors. A test double handles writes. Screenshots are under `bin\screenshots` by language.
 - The last command opens the native SEGGER dialog separately. Select a model or cancel and inspect the result in the console.
 
 ## Source map
@@ -30,6 +30,7 @@ Install the [J-Link software package](https://www.segger.com/downloads/jlink/) b
 | `src/Core.cs` | Workflows, progress, SHA-256 fingerprints, local copies and packages |
 | `src/DevicePicker.cs` | Native device selection through the installed SEGGER DLL |
 | `src/Engine.cs` | Device catalog, USB probes, command files, process execution and result handling |
+| `src/SwdClock.cs` | SWD speed tests, pre-download comparisons and local speed records |
 | `src/SwapDetector.cs`, `src/AutoSwap.cs` | VTref sampling on the selected probe, debounce, power transitions and pause handling |
 | `src/Cycles.cs` | Finite cycle counts, continuous mode and workflow updates |
 | `src/Retry.cs` | Retry countdown, probe and supply checks, cancellation |

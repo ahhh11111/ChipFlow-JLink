@@ -29,6 +29,7 @@ namespace ChipFlow {
         public string Id="", Name="", Chip="", Port="SWD";
         public bool Separate=false, Run=true;
         public int Speed=4000;
+        public bool AutoSpeed;
         public const int MaxCycles=9999;
         public int Cycles=1;
         // Keep the last finite choice when switching to continuous operation.
@@ -134,6 +135,7 @@ namespace ChipFlow {
         public int Timeout=180;
         public bool Sound=true, AutoSwap=true;
         public List<string> Recent=new List<string>();
+        public List<ClockRecord> Clocks=new List<ClockRecord>();
     }
     public sealed class Record {
         public Plan Plan;

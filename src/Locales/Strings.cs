@@ -36,6 +36,23 @@ namespace ChipFlow {
         public static string UnlimitedProgress {get; private set;}
         public static string AlreadyMatches {get; private set;}
         public static string RetryEta {get; private set;}
+        public static string ClockFound {get; private set;}
+        public static string NoClock {get; private set;}
+        public static string CoreNotReady {get; private set;}
+        public static string BadClock {get; private set;}
+        public static string ResetHeld {get; private set;}
+        public static string WaitReset {get; private set;}
+        public static string Recovering {get; private set;}
+        public static string AutoRate {get; private set;}
+        public static string RateTip {get; private set;}
+        public static string RatePending {get; private set;}
+        public static string RateTesting {get; private set;}
+        public static string TestingTitle {get; private set;}
+        public static string AttachFallback {get; private set;}
+        public static string RateConfirmed {get; private set;}
+        public static string AutoClockHint {get; private set;}
+        public static string SpeedFail {get; private set;}
+        public static string RescanRetry {get; private set;}
         public static string RetryCount {get; private set;}
         public static string ReducedSpeed {get; private set;}
         public static string SpeedRetained {get; private set;}
@@ -393,6 +410,23 @@ namespace ChipFlow {
             ReducedSpeed=Text("SWD 从 {0} 降至 {1} kHz。重试成功后，本流程会沿用这个速度。", "SWD reduced from {0} to {1} kHz. A successful retry keeps this speed for the workflow.");
             SpeedRetained=Text("SWD 已从 {0} 降至 {1} kHz，后续沿用此速度。", "SWD reduced from {0} to {1} kHz. This workflow will keep the new speed.");
             TotalChipTime=Text("本片总耗时 {0:0.0} 秒，含重试等待。", "Total for this chip including retry delays · {0:0.0} s");
+            ClockFound=Text("测速通过 {0} kHz，写入前将再次检查。", "Speed test passed at {0} kHz. Rechecking before programming.");
+            NoClock=Text("未找到可验证的 SWD 速度，未写入。请检查连接或手动选速。", "No SWD speed verified. Check the connection or choose a manual speed.");
+            CoreNotReady=Text("已识别调试口，内核尚未响应。请检查复位线和供电。", "Debug port found. Core unavailable. Check reset and power.");
+            BadClock=Text("读回数据不一致，未开始下载。", "Readback mismatch. Download did not start.");
+            ResetHeld=Text("复位线仍为低电平，未开始写入。请检查 RESET 和供电。", "Reset still low. No write started. Check RESET and power.");
+            WaitReset=Text("等待复位释放", "Waiting for reset");
+            Recovering=Text("等待内核恢复", "Waiting for core");
+            AutoRate=Text("自动", "Auto");
+            RateTip=Text("自动测速适用于 Cortex-M 的 SWD 接口。切回自动可重新测速。成功后按流程、型号和探针保留速度。", "Test SWD on Cortex-M. Enable again to retest. The successful speed is saved per workflow, model and probe.");
+            RatePending=Text("待测速", "Test on start");
+            RateTesting=Text("正在测速", "Testing");
+            TestingTitle=Text("正在测试 SWD 速度", "Testing SWD speed");
+            AttachFallback=Text("改用 {0} kHz 建立连接，下载速度单独验证。", "Connecting at {0} kHz. Download speed is checked separately.");
+            RateConfirmed=Text("当前型号后续沿用 {0} kHz。", "Using {0} kHz for this model on subsequent chips.");
+            AutoClockHint=Text("已验证的 SWD 速度 · {0} kHz。点击可手动改速。", "Verified SWD speed · {0} kHz. Click to select a manual speed.");
+            SpeedFail=Text("速度校验未通过", "Speed check failed");
+            RescanRetry=Text("重试测速 {0}/{1}", "Retry speed test {0}/{1}");
             RetryCount=Text("自动重试 {0}/{1} · {2} kHz", "Auto-retry {0}/{1} · {2} kHz");
             RetryLink=Text("连接失败", "Connection failed");
             RetryWrite=Text("写入未通过校验", "Write failed");

@@ -128,10 +128,87 @@ class CoreTests {
         Throws(()=>gap.Observe(0,2500),"stale readings cannot bridge sleep");
         Check(SwapDetector.Powered(1800,0) && !SwapDetector.Powered(200,0) && !SwapDetector.Powered(1800,3300),"pre-write voltage guard");
     }
+    static void CheckClockAndRecovery(){
+        var plan=new Plan{Id=Guid.NewGuid().ToString("N"),AutoSpeed=true};
+        var prefs=new Preferences();
+        const string serial="123456789",model="STM32F103C8";
+        var cortex=new DeviceInfo{Core="Cortex-M3"};
+        Check(SwdClock.Supported(plan,cortex) && !SwdClock.Supported(new Plan{Port="JTAG"},cortex) &&
+            !SwdClock.Supported(plan,null) && !SwdClock.Supported(plan,new DeviceInfo{Core="Cortex-A9"}),"speed sweep restricted to known SWD Cortex-M models");
+        Check(SwdClock.Lower(4000)==2000 && SwdClock.Lower(15000)==12000 && SwdClock.Lower(100)==0,"automatic retries use adjacent tested speeds");
+        ClockRecord.Set(prefs,plan,serial,model,2000);
+        Check(ClockRecord.Find(prefs,plan,serial,model)==2000 && ClockRecord.Find(prefs,plan,"12",model)==0 &&
+            ClockRecord.Find(prefs,plan,serial,"STM32F407VG")==0 && ClockRecord.Find(prefs,new Plan(),serial,model)==0,
+            "automatic rate is isolated by workflow, probe and part number");
+        ClockRecord.Set(prefs,plan,serial,model,1500,500);
+        Check(ClockRecord.FindConnection(prefs,plan,serial,model)==500 &&
+            ClockRecord.FindConnection(prefs,plan,"12",model)==1000,"successful attachment rate persisted independently");
+        Throws(()=>SwdClock.Sweep(50000),"attach clock limited to conservative range");
+        Check(prefs.Clocks.Count==1 && prefs.Clocks[0].Khz==1500,"relearning replaces only the same key");
+        ClockRecord.Set(prefs,plan,serial,model,0);
+        Check(ClockRecord.Find(prefs,plan,serial,model)==0,"manual reset forgets the selected speed");
+        const string verify="J-Link>VerifyBin reference.bin 0xE000ED00\n";
+        string header="S/N: "+serial+"\nCPUID register: 0x410FC231\nE000ED00 = 410FC231\n";
+        byte[] reference=BitConverter.GetBytes(0x410FC231u);
+        Func<int,string> step=khz=>"J-Link>Speed "+khz+"\nSelecting "+khz+" kHz as target interface speed\n";
+        string good=String.Concat(Enumerable.Repeat(verify+"Verify successful.\n",SwdClock.Checks));
+        string end="Script processing completed.\n";
+        string mismatch=verify+"ERROR: Verify failed.\n"+end;
+        string sample=header+String.Concat(Plan.Speeds.TakeWhile(k=>k<4000).Select(k=>step(k)+good))+step(4000)+mismatch;
+        Func<string,int> select=text=>SwdClock.Select(new CmdResult{Output=text,Exit=1},serial,reference);
+        Check(select(sample)==2000 && select(header+step(100)+mismatch)==0,"first mismatch stops calibration at the last complete rate");
+        Check(select(sample.Replace("Verify successful.","O.K."))==0 && select(sample.Replace("Speed 2000","Speed 4000"))==0 &&
+            select(sample.Replace(end,""))==0 && select(sample.Replace("Verify failed","Connection lost"))==0,
+            "incomplete, reordered, interrupted or disconnected sweeps fail closed");
+        Check(select(sample.Replace(serial,"7777"))==0 && select(sample.Replace("410FC231","410FC232"))==0 &&
+            select(sample.Replace("E000ED00 = 410FC231","E000ED00 = 00000000"))==0 &&
+            SwdClock.Select(new CmdResult{Output=sample,Exit=1,TimedOut=true},serial,reference)==0,
+            "reject changed probe, bad CPUID, bad reference and timeout");
+        string all=header+String.Concat(Plan.Speeds.Select(k=>step(k)+good))+step(SwdClock.AttachKhz)+"J-Link>Exit\n"+end;
+        Check(SwdClock.Select(new CmdResult{Output=all},serial,reference)==Plan.Speeds.Last(),"successful full sweep selects highest complete clock");
+        string checkedLoad=header+step(2000)+String.Concat(Enumerable.Repeat(verify+"Verify successful.\n",SwdClock.GuardChecks))+
+            "J-Link>LoadFile image.bin\nDownloading file image.bin\nO.K.\nJ-Link>Exit\n"+end;
+        Check(SwdClock.GuardConfirmed(checkedLoad,2000) && !SwdClock.GuardConfirmed(checkedLoad,1000) &&
+            !SwdClock.GuardConfirmed(checkedLoad.Replace("Verify successful.","O.K."),2000) &&
+            !SwdClock.GuardConfirmed(checkedLoad.Replace("J-Link>LoadFile","J-Link>Exit"),2000),
+            "guard requires eight individual matches at the requested speed before LoadFile");
+        var guard=Commander.Interpret(new CmdResult{Output=mismatch,Exit=1});
+        Check(guard.GuardFailed && guard.CanRetry && !guard.Ok && !Commander.Interpret(new CmdResult{Output="Device locked\n"+mismatch,Exit=1}).CanRetry,
+            "explicit read mismatch is retryable only without protection errors");
+        Check(!Commander.Interpret(new CmdResult{Output="J-Link>LoadFile image.hex\n"+mismatch,Exit=1}).CanRetry &&
+            !Commander.Interpret(new CmdResult{Output=header+good+"J-Link>Exit\n"+end}).Ok,
+            "register checks cannot count as firmware success or authorize an ambiguous second write");
+        Check(!SwdClock.Sweep().Contains("LoadFile") && SwdClock.Sweep().Contains("Speed 2000\r\n") &&
+            SwdClock.Sweep().Split(new[]{"VerifyBin "},StringSplitOptions.None).Length==1+SwdClock.Checks*Plan.Speeds.Length,
+            "calibration is read-only and tests every rate including 2000 kHz");
+        Check(ProbeVoltage.ReportsReset("TCK=0 TRES=0, TDI=1") && !ProbeVoltage.ReportsReset("TRES=0\nnRESET = 1") &&
+            !ProbeVoltage.ReportsReset("TCK=0"),"reset uses the latest explicit reset sample only");
+        var recover=Commander.Interpret(new CmdResult{Exit=1,Output="DAP initialized successfully\nFound SW-DP\n"+
+            "Invalid implementer code read from CPUIDVal[31:24] = 0x00\nCould not find core in Coresight setup\n"+end});
+        Check(recover.CoreNotReady && recover.Message==L.CoreNotReady && recover.CanRetry && recover.BeforeDownload,
+            "SW-DP with invalid CPUID requires reset recovery at the same speed");
+        recover.SupplyMv=3300;
+        var gate=new RetryGate(recover,1);
+        Check(!gate.Observe(3300,true,0) && !gate.Observe(3300,true,900) && !gate.Observe(3310,false,1700) &&
+            !gate.Observe(3305,false,2900) && !gate.Observe(3305,false,3950) && !gate.Observe(3300,false,5100) &&
+            gate.Observe(3300,false,5250),"core recovery waits for both the delay and sustained reset release");
+        var held=new RetryGate(recover,1);
+        for(int i=0;i<SwapDetector.MaxResetMs;i+=1000)held.Observe(3300,true,i);
+        Throws(()=>held.Observe(3300,true,SwapDetector.MaxResetMs),"stuck reset aborts retry");
+        Throws(()=>new RetryGate(recover,1).Observe(0,true,1),"power loss cancels reset recovery");
+        Throws(()=>new RetryGate(recover,1).Observe(3300,false,1600),"sampling gap cancels reset recovery");
+        var detector=new SwapDetector();
+        detector.Observe(0,0);detector.Observe(0,250);detector.Observe(0,550);
+        Check(!detector.Observe(3300,900,true) && detector.WaitingReset && !detector.Observe(3300,1800,true) &&
+            !detector.Observe(3300,2100) && !detector.Observe(3300,3100) && !detector.Observe(3300,4100) &&
+            !detector.Observe(3300,5100) && detector.Observe(3300,5600) && !detector.Observe(3300,5800),
+            "swap detector waits through reset and fires only once after recovery");
+    }
     static int Main(string[] args){
         var root=Path.Combine(Path.GetTempPath(),"ChipFlow-Test-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try{
+            CheckClockAndRecovery();
             var store=new Store(Path.Combine(root,"测试 user"));
             var commander=new Commander(store);
             var lib=commander.Scan("",true);
@@ -268,9 +345,9 @@ class CoreTests {
             Check(!failure("Flash protected\n"+rejected).CanRetry && !failure(good.Replace("O.K.","")).CanRetry &&
                 !Commander.Interpret(new CmdResult{Output=connect,Exit=1,TimedOut=true}).CanRetry,"protected, ambiguous and timed out commands never retry");
             var swdPlan=new Plan{Speed=4000};
-            Check(RetryPolicy.Speed(swdPlan,0)==4000 && RetryPolicy.Speed(swdPlan,1)==1000 && RetryPolicy.Speed(swdPlan,2)==500,
-                "4000 kHz skips the failed speed on its very first retry");
-            Check(RetryPolicy.Speed(new Plan{Speed=8000},1)==4000 && RetryPolicy.Speed(new Plan{Speed=8000},2)==1000,
+            Check(RetryPolicy.Speed(swdPlan,0)==4000 && RetryPolicy.Speed(swdPlan,1)==2000 && RetryPolicy.Speed(swdPlan,2)==1000,
+                "4000 kHz retries at 2000 before 1000");
+            Check(RetryPolicy.Speed(new Plan{Speed=8000},1)==4000 && RetryPolicy.Speed(new Plan{Speed=8000},2)==2000,
                 "higher SWD clocks use both fallback tiers");
             Check(Plan.Speeds.All(start=>{
                 var probe=new Plan{Speed=start};

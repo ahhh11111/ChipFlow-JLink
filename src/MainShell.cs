@@ -16,8 +16,8 @@ using System.Windows.Automation;
 
 [assembly: AssemblyTitle(ChipFlow.L.ProgramDescription)]
 [assembly: AssemblyProduct(ChipFlow.L.Product)]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 namespace ChipFlow {
  public partial class MainShell : Art {
     readonly Store store;
@@ -35,7 +35,7 @@ namespace ChipFlow {
     Button probe,sound,settings,enlarge,flowName,flowMenu,openFlow,newFlow;
     TextBlock flowTitle,deviceStatus,latest;
     Ellipse deviceLight;
-    Button global,individual,device,quick,port,speed,runSwitch,autoSwitch,go,endRound,pauseAfter;
+    Button global,individual,device,quick,port,speed,autoRate,runSwitch,autoSwitch,go,endRound,pauseAfter;
     Grid config,footer;
     TextBox address,cycleInput;
     TextBlock cycleProgress;
@@ -85,6 +85,7 @@ namespace ChipFlow {
         if(pref.Recent==null)pref.Recent=new System.Collections.Generic.List<string>();
         try{
             if(File.Exists(store.SessionPath))S=Disk.Read<Session>(store.SessionPath);
+            else P.AutoSpeed=true;
             S.Check();
         }catch(Exception ex){S=new Session();openWarning=L.SessionWarning+ex.Message;}
         if(S.Dirty){
@@ -228,7 +229,10 @@ namespace ChipFlow {
         device.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         var labels=At(config,G("*,12,*"),0,8);
         At(labels,T(L.Interface,13,Sub,true));
-        At(labels,T(L.Speed,13,Sub,true),2);
+        var speedHead=At(labels,G("*,a"),2);
+        At(speedHead,T(L.Speed,13,Sub,true));
+        autoRate=At(speedHead,Btn(null,ToggleSpeedTest,L.RateTip,White,Line,21),1);
+        autoRate.Padding=M(6);autoRate.Tag="6";autoRate.MinHeight=20;
         var options=At(config,G("*,12,*"),0,10);
         port=At(options,Btn(null,ShowPorts,L.Interface,White,"#D8E1E7",40));
         speed=At(options,Btn(null,ShowSpeeds,L.LinkSpeed,White,"#D8E1E7",40),2);
