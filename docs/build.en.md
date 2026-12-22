@@ -20,7 +20,7 @@ Install the [J-Link software package](https://www.segger.com/downloads/jlink/) b
 ~~~
 
 - Core tests read the installed catalog and enumerate USB probes. A test double exercises the program arguments, staged firmware, failures and recovery. No programming commands are sent to target hardware.
-- The UI suite runs twice with the same executable, testing the Chinese default and a saved English preference. It checks all four window edges, switching languages, workflow persistence, duplication, import, deletion, confirmation, swaps and errors. A test double handles writes. Screenshots are under `bin\screenshots` by language.
+- The UI suite runs twice with the same executable, testing the Chinese default and a saved English preference. It checks all four window edges, switching languages, workflow persistence, duplication, import, deletion, custom starting rows, automatic and manual swaps, pause, resume and errors. A test double handles writes. Screenshots are under `bin\screenshots` by language.
 - The last command opens the native SEGGER dialog separately. Select a model or cancel and inspect the result in the console.
 
 ## Source map
@@ -30,7 +30,8 @@ Install the [J-Link software package](https://www.segger.com/downloads/jlink/) b
 | `src/Core.cs` | Workflows, progress, SHA-256 fingerprints, local copies and packages |
 | `src/DevicePicker.cs` | Native device selection through the installed SEGGER DLL |
 | `src/Engine.cs` | Device catalog, USB probes, command files, process execution and result handling |
-| `src/Controller.cs` | Manual swaps, retries, status, progress and sounds |
+| `src/SwapDetector.cs`, `src/AutoSwap.cs` | VTref sampling on the selected probe, debounce, power transitions and pause handling |
+| `src/Controller.cs` | Sequential writes, retries, status, progress and sounds |
 | `src/MainShell.cs`, `src/QueueView.cs`, `src/Flows.cs` | Main window, queue and workflow library |
 
 When upgrading Commander, test `Commander.Interpret` against sanitized success and failure logs. Check both languages and validate writing, verification, reset and swap order with known test boards before production use. Keep firmware, workflow packages, unredacted logs and SEGGER binaries out of commits.

@@ -56,13 +56,71 @@ namespace ChipFlow {
         if(!pass)throw new Exception("FAIL: "+label);Console.WriteLine("PASS "+label);
     }
     async Task WaitUntil(Func<bool> done){
-        for(int i=0;!done();i++){if(i>350)throw new Exception("Window test timed out.");await Task.Delay(60);}
+        for(int i=0;!done();i++){if(i>350)throw new Exception("Window test timed out. "+S.State+" #"+S.Index+" "+statusTitle.Text+" "+latest.Text);await Task.Delay(60);}
         await Task.Delay(120);
     }
     void Press(Button b){if(!b.IsEnabled)throw new Exception("disabled button");b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}
     Button LastAction(int index=-1){
         var frame=(Border)cover.Children[0];var col=(Grid)frame.Child;
         var actions=(StackPanel)col.Children[col.Children.Count-1];return (Button)actions.Children[index<0?actions.Children.Count-1:index];
+    }
+    async Task CheckAutomaticBatch(){
+        string off=Path.Combine(store.Root,"power-off"),lost=Path.Combine(store.Root,"probe-lost"),log=Path.Combine(store.Root,"writes.txt");
+        Func<int> writes=()=>File.Exists(log)?File.ReadAllLines(log).Length:0;
+        Require(pref.AutoSwap && !Monitoring && writes()==0,"auto-swap defaults on but opening a flow never arms it");
+        pref.Sound=false;Press(go);Press(LastAction());
+        Require(S.Busy && pauseAfter.Visibility==On,"first confirmation starts one write");
+        await WaitUntil(()=>Monitoring && voltage==3300);
+        Require(!autoSwitch.IsEnabled && !settings.IsEnabled && !runSwitch.IsEnabled && !addFiles.IsEnabled && !probe.IsEnabled,
+            "detector locks configuration and probe controls");
+        await Task.Delay(1100);
+        Require(S.State==Phase.Swap && S.Index==1 && !detector.Detached && writes()==1,"leaving the first chip in place never advances");
+        pref.Sound=true;RefreshAll();Snap("waiting");
+        File.WriteAllText(off,"");
+        await WaitUntil(()=>Monitoring && detector.Detached);
+        Require(S.Index==1 && writes()==1 && statusTitle.Text==L.InsertNext+String.Format(L.ChipNumber,2),"power off only waits for insertion");
+        Snap("insert");pref.Sound=false;
+        File.Delete(off);
+        await WaitUntil(()=>Monitoring && detector.Stabilizing);
+        Require(writes()==1 && !S.Busy,"no write during power stabilization");
+        await WaitUntil(()=>Monitoring && S.Index==2);
+        Require(writes()==2 && File.ReadAllLines(log)[1]=="LoadFile image.bin 0x08000000" && !detector.Detached,
+            "one physical cycle maps to exactly one next BIN command");
+        File.WriteAllText(off,"");await WaitUntil(()=>Monitoring && detector.Detached);
+        File.Delete(off);await WaitUntil(()=>Monitoring && detector.Stabilizing);
+        Press(go);await WaitUntil(()=>!Monitoring && go.IsEnabled);
+        await Task.Delay(1050);
+        Require(S.Index==2 && writes()==2 && !S.Busy && statusTitle.Text.StartsWith(L.Paused),
+            "pausing during stabilization cancels the pending trigger");
+        Press(go);Snap("resume");Press(LastAction(1));
+        await WaitUntil(()=>Monitoring && voltage.HasValue);
+        Require(!detector.Detached && writes()==2,"resume detection requires a fresh swap");
+        File.WriteAllText(lost,"");await WaitUntil(()=>!Monitoring && cover.Visibility==On);
+        Require(S.State==Phase.Swap && S.Index==2 && writes()==2,"probe outage pauses without advancing");
+        File.Delete(lost);HideDialog();
+        Press(go);Press(LastAction());
+        Require(S.Busy && pauseAfter.Visibility==On,"explicit resume with a chip swapped while paused");
+        Press(pauseAfter);
+        await WaitUntil(()=>!S.Busy && go.IsEnabled);
+        Require(!Monitoring && S.Index==3 && writes()==3 && S.State==Phase.Swap,"pause after current never interrupts the in-flight write");
+        var checkpoint=Disk.Read<Session>(store.SessionPath);checkpoint.Check();
+        Require(checkpoint.Index==3 && checkpoint.State==Phase.Swap && !checkpoint.Busy,"paused checkpoint restores the next chip");
+        StartAt(4);Require(cover.Visibility==On && S.Index==3,"choosing a new start asks before replacing progress");
+        HideDialog();Require(S.Index==3 && writes()==3,"cancel preserves previous range");
+        EndRound();Press(LastAction());
+        queue.SelectedIndex=4;
+        Require(startHere.Visibility==On && S.Index==0 && S.Selected==4,"selecting a row alone does not change the starting point");
+        Snap("choose");Press(startHere);Snap("start-at");
+        Require(cover.Visibility==On && writes()==3,"middle start requires one confirmation");
+        Press(LastAction());await WaitUntil(()=>Monitoring && S.Index==5);
+        checkpoint=Disk.Read<Session>(store.SessionPath);checkpoint.Check();
+        Require(S.First==4 && S.Done==1 && S.Total==2 && checkpoint.First==4 && checkpoint.Done==1 && writes()==4,
+            "partial range persists and counts real writes only");
+        File.WriteAllText(off,"");await WaitUntil(()=>Monitoring && detector.Detached);File.Delete(off);
+        await WaitUntil(()=>S.State==Phase.Completed && go.IsEnabled);
+        Require(!Monitoring && S.First==4 && S.Done==2 && S.Total==2 && writes()==5,"auto-flash stops at last row without looping");
+        Snap("partial");Press(go);Require(S.State==Phase.Idle && S.First==0 && writes()==5,"new batch is disarmed");
+        Press(autoSwitch);Require(!pref.AutoSwap && !Disk.Read<Preferences>(store.PrefsPath).AutoSwap,"manual fallback preference persisted");
     }
     async void TestWindow(object sender,EventArgs e){
         ContentRendered-=TestWindow;
@@ -139,6 +197,7 @@ namespace ChipFlow {
             Require(cover.Visibility==On && !S.Busy,"first chip requires explicit confirmation");
             await Task.Delay(100);Snap("confirmation");HideDialog();
             Require(S.State==Phase.Idle && S.Index==0,"closing confirmation does not write");
+            await CheckAutomaticBatch();
             pref.Sound=false;Press(go);Press(LastAction());
             Require(!english.IsEnabled && !chinese.IsEnabled,"language controls locked during programming");
             Require(S.Busy,"test subprocess in flight");await WaitUntil(()=>!S.Busy && go.IsEnabled);
@@ -147,13 +206,13 @@ namespace ChipFlow {
             Press(L.English?chinese:english);
             Require(S.State==Phase.Swap && S.Current==pending && S.Index==1 && S.Serial==pinned && !S.Dirty && !addFiles.IsEnabled,"switch preserves pending swap and pinned probe");
             Press(L.English?chinese:english);
-            pref.Sound=true;RefreshAll();await Task.Delay(100);Snap("waiting");pref.Sound=false;
+            pref.Sound=true;RefreshAll();await Task.Delay(100);Snap("manual");pref.Sound=false;
             Press(go);await WaitUntil(()=>!S.Busy && go.IsEnabled);
             Require(S.State==Phase.Swap && S.Index==2,"manual continue");
             LogDialog();await Task.Delay(100);Snap("logs");HideDialog();
             EndRound();Press(LastAction());Require(S.State==Phase.Idle && S.Index==0,"end round reset");
             Require(File.GetLastWriteTimeUtc(store.FlowPath(originalId))==lockedTime,"swap and reset checkpoints leave workflow timestamps intact");
-            pref.Sound=true;
+            Press(autoSwitch);pref.Sound=true;
             S.Start();S.Finish(true,"");RefreshAll();await Task.Delay(100);Snap("swap");
             Width=MinWidth;Height=MinHeight;await Task.Delay(200);Snap("small");
             S.Start();S.Finish(false,L.LinkFailed);RefreshAll();await Task.Delay(100);Snap("failed");

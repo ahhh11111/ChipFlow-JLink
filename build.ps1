@@ -40,12 +40,12 @@ try {
     }
     if ($Tests) {
         $runner = Join-Path $OutDir 'CoreTests.exe'
-        Invoke-ChipFlowCompiler @('/target:exe', "/out:$runner", $locale, 'src\Core.cs', 'src\Engine.cs', 'tests\CoreTests.cs')
+        Invoke-ChipFlowCompiler @('/target:exe', "/out:$runner", $locale, 'src\Core.cs', 'src\SwapDetector.cs', 'src\Engine.cs', 'tests\CoreTests.cs')
         Invoke-ChipFlowTool $runner @($stub)
     }
     if ($PickerTest) {
         $picker = Join-Path $OutDir 'NativeTests.exe'
-        Invoke-ChipFlowCompiler @('/target:exe', "/out:$picker", $locale, 'src\Core.cs', 'src\Engine.cs', 'src\DevicePicker.cs', 'tests\NativeTests.cs')
+        Invoke-ChipFlowCompiler @('/target:exe', "/out:$picker", $locale, 'src\Core.cs', 'src\SwapDetector.cs', 'src\Engine.cs', 'src\DevicePicker.cs', 'tests\NativeTests.cs')
         Invoke-ChipFlowTool $picker
     }
     if ($UiTests) {

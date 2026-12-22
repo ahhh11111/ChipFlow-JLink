@@ -6,7 +6,7 @@
 
 Use 64-bit Windows 10 or 11 with .NET Framework 4.8. Install the [SEGGER J-Link software and driver package](https://www.segger.com/downloads/jlink/). Extract the release ZIP and open **ChipFlow.exe**. On first launch the interface is in Simplified Chinese. Click **EN** in the top-right corner to switch to English immediately. Select **中文** to switch back. ChipFlow remembers your choice on this PC.
 
-Switching languages preserves the queue, selection and swap progress. Filenames, workflow names and historical logs keep their original text. Language controls are disabled during file transfers and programming.
+Switching languages preserves the queue, selection and swap progress. Filenames, workflow names and historical logs keep their original text. Language controls are disabled during file transfers, programming and swap detection.
 
 A probe name in the header means the probe was found on USB. Check target power and wiring separately. Click the probe name to rescan. If several probes are connected, choose the correct serial number in **Settings**.
 
@@ -32,22 +32,45 @@ The default interface is SWD at 4000 kHz. JTAG is also supported. **Run after fl
 
 ![Quick search reads the installed J-Link device catalog.](images/models.en.png)
 
-## Flash and swap chips
+## Choose a starting chip
 
-Connect the first chip following your fixture procedure. Click **Start flashing**, review the file, model, address, interface and probe, then click **Flash now**. Keep power and connections stable during the write.
+- For a full batch, connect the first chip following your fixture procedure and click **Start flashing**.
+- To start partway through, connect the intended chip, select its row and click **Start at chip N** below the queue. You can also choose **… → Start here** on a row. Selecting a row alone leaves the starting point unchanged.
+- Check the file, model, address, interface and probe. Click **Flash now** to start. Cancelling preserves existing progress. Keep power and connections stable during writes.
 
-![After the first success, ChipFlow shows the second chip and waits for the operator to confirm the swap.](images/waiting.en.png)
+## Detect swaps
+
+**Auto-flash after swap** defaults to on. ChipFlow remembers the setting on this computer. Check the files and models for all remaining rows before starting. Live target voltage appears below the queue while waiting.
+
+1. After the success chime and **Remove chip 01** prompt, check the next model and file. Keep J-Link connected via USB. Follow your fixture procedure to power down the target and remove the chip.
+
+![Live target voltage appears below the queue. The status panel shows the next model and file.](images/waiting.en.png)
+
+2. Wait for **Insert chip 02**, install the next chip and restore target power according to your fixture procedure. Stable power starts the next write. Take as long as you need between chips.
+
+![After a sustained voltage drop, the prompt changes to the next chip.](images/insert.en.png)
+
+> [!WARNING]
+> ChipFlow senses power changes and cannot identify a physical chip. **Power cycling the same chip can overwrite it with the next file.** Pause before troubleshooting power, adjusting contacts or reinserting a chip. If VTref is fixed, remains high during swaps or power is unreliable, turn off automatic detection. Check each swap before clicking **Chip swapped · Go**.
+
+ChipFlow uses [ShowHWStatus](https://kb.segger.com/J-Link_Commander#ShowHWStatus) on the selected probe to read [VTref](https://kb.segger.com/VTref). It requires at least three samples at or below 0.30 V spanning at least 0.45 seconds. It then requires at least four samples between 1.20 and 5.50 V over at least 0.90 seconds with at most 0.12 V of variation. These are detection thresholds. Follow your hardware specifications for supply settings. The app rechecks the probe and voltage before an automatic write.
+
+## Pause and resume
+
+- Use **Pause auto-flash** while waiting or **Pause after chip** during programming. Opening the log while monitoring also pauses detection.
+- Click **Resume auto-flash**. Choose **Watch for swap** before removing the old chip. If the next chip is already in place, check the details and choose **Flash now** to start it immediately. Subsequent swaps are automatic.
+- To change the starting point, pause and choose **… → Start here** on the intended row. Earlier rows are marked **Skipped**. Starting at chip five of six gives a final count of 2/2.
+- After a failed or uncertain write, inspect the chip and log before retrying. Restarting the app restores progress and waits for input. To reorder the queue, use **End batch** while paused or after a failure. Firmware copies and logs are retained.
+
+![Starting at chip 05 in a six-chip queue gives a final count of two flashed chips.](images/partial.en.png)
 
 | Sound | What to do |
 | --- | --- |
-| Two rising notes | The current chip succeeded. Wait for the swap prompt, follow your fixture’s power and swap procedure, then check the next model and file. |
-| Four rising notes | The batch is complete. Remove the last chip. **New batch** resets progress and waits for you to start. |
-| Three descending notes | The write failed or its result is unclear. Inspect the current chip and log before retrying. |
+| Two rising notes | The chip succeeded. Follow the on-screen prompt for removal, setup or pause. |
+| Four rising notes | The batch is complete. **New batch** resets progress and waits for you to start. |
+| Three descending notes | Programming or detection failed, or the result is unclear. Inspect the chip and log before continuing. |
 
-> [!WARNING]
-> **Chip swapped · Go** starts the next write immediately. ChipFlow cannot detect a physical swap or check a printed part number. Continuing with the previous chip still connected can overwrite it.
-
-Preview sounds in Settings or mute them using the speaker button. Follow the on-screen status. The shared model locks after the first successful write. To change queue order, use **End batch** while waiting or after a failure. Firmware copies and logs are retained.
+Preview sounds in Settings or mute them using the speaker button. Follow the on-screen status.
 
 ## Reuse, transfer and resume
 
@@ -67,10 +90,11 @@ Changes to the queue, models, BIN addresses, interface, speed and run options up
 | Symptom | What to check |
 | --- | --- |
 | Missing SEGGER tools | Select `JLink.exe` in Settings. Keep the full installation together, including its matching `JLink_x64.dll` and GUI tools. |
+| Still asked to remove the previous chip | Check VTref below the queue. If the new chip is already in place, pause, verify the chip and use **Resume auto-flash → Flash now**. Use manual confirmation if VTref never drops. |
 | Connection failed | Check target power, VTref, wiring, chip model, interface, probe serial number and speed. Close other debuggers using the probe. |
 | Write unconfirmed | Open **Flash log**. Check the Commander exit status and full output, then inspect the chip before retrying. The default timeout is 180 seconds and can be adjusted in Settings. A timeout stops Commander and may leave the chip partially written. |
 | Sharing logs | **Open log folder** shows daily logs. Remove serial numbers, filenames, local paths and sensitive firmware details before reporting an issue. |
 
-Programming uses [SEGGER Commander’s LoadFile command](https://kb.segger.com/J-Link_Commander#LoadFile) and its default verification. ChipFlow does not issue a separate full-chip erase. Validate a test board first if bootloader, calibration or other data must be preserved. The catalog, probe enumeration and simulated write path have been tested. Physical target flashing remains unverified.
+Programming uses [SEGGER Commander’s LoadFile command](https://kb.segger.com/J-Link_Commander#LoadFile) and its default verification. ChipFlow does not issue a separate full-chip erase. Validate a test board first if bootloader, calibration or other data must be preserved. Tests included real catalog, probe and voltage reads. Power transitions and writes used a test double. The complete physical swap and programming sequence remains unverified.
 
 Shortcuts include `Ctrl+I` to add files, `Ctrl+O` for the library, `Ctrl+N` for a new workflow and `Ctrl+L` for the log. With the queue focused, use `Alt+↑/↓` to reorder and `Delete` to remove a row.

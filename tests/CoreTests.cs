@@ -15,6 +15,49 @@ class CoreTests {
     static void Throws(Action a,string label){
         try{a();}catch(Exception){Check(true,label);return;}Check(false,label);
     }
+    static void SwapChecks(Plan plan){
+        var partial=new Session{Plan=plan.Clone()};
+        partial.Start(1);
+        Check(partial.First==1 && partial.Index==1 && partial.Selected==1 && partial.Done==0 && partial.Total==1,
+            "middle start excludes skipped chips from progress");
+        Throws(()=>partial.Start(0),"cannot change starting chip in flight");
+        partial.Finish(false,"failed");partial.Check();
+        Check(partial.First==1 && partial.Index==1 && partial.Done==0,"partial retry keeps start position");
+        partial.Start();partial.Finish(true,"");partial.Check();
+        Check(partial.State==Phase.Completed && partial.Done==1,"partial range ends at last chip");
+        partial.Reset();Check(partial.First==0 && partial.Done==0 && partial.Total==2,"reset removes skipped range");
+        Throws(()=>partial.Start(-1),"negative starting row");
+        Throws(()=>partial.Start(2),"out of range starting row");
+        Throws(()=>new Session{Plan=plan,Index=1,First=1,State=Phase.Swap}.Check(),"corrupt swap cursor rejected");
+        const string data="J-Link>ShowHWStatus\r\nConnecting to J-Link ...O.K.\r\nS/N: 123456789\r\nVTref=3.310V\r\nVTref=0.000V\r\nITarget=0mA\r\nJ-Link>Exit\r\n\r\nScript processing completed.\r\n";
+        Func<string,int> read=text=>ProbeVoltage.Parse(new CmdResult{Output=text},"123456789");
+        Check(read(data)==0 && read(data.Replace("0.000V","3.301V"))==3301,"status sample overrides banner voltage");
+        Throws(()=>read(data.Replace("123456789","123456788")),"foreign probe cannot signal disconnect");
+        Throws(()=>read(data.Replace("0.000V","n/a")),"broken voltage is never power off");
+        Throws(()=>read(data.Replace("VTref=0.000V\r\nITarget=0mA\r\n","")),"banner alone cannot stand in for a hardware sample");
+        Throws(()=>read(data.Replace("0.000V","7.530V")),"reject impossible voltage");
+        Throws(()=>read(data.Replace("Script processing completed.","")),"reject incomplete hardware query");
+        Throws(()=>read(data.Replace("ITarget","Error: disconnected\nITarget")),"reject USB error with zero reading");
+        Throws(()=>ProbeVoltage.Parse(new CmdResult{Exit=1,Output=data},"123456789"),"ignore nonzero process exit during detection");
+        Throws(()=>ProbeVoltage.Parse(new CmdResult{TimedOut=true,Output=data},"123456789"),"detection timeout never advances");
+        var d=new SwapDetector();
+        bool triggered=false;
+        for(int i=0;i<15;i++)triggered|=d.Observe(3300,i*200);
+        Check(!triggered && !d.Detached,"old target continuously powered cannot advance");
+        d.Observe(0,3050);d.Observe(0,3300);d.Observe(3300,3490);
+        Check(!d.Detached,"brief drop rejected");
+        d.Observe(0,3600);d.Observe(40,3820);d.Observe(0,4050);
+        Check(d.Detached && !d.Triggered && !d.Stabilizing,"sustained disconnect accepted");
+        d.Observe(1800,4300);d.Observe(1820,4650);d.Observe(0,4900);
+        Check(!d.Stabilizing,"contact bounce resets settling interval");
+        d.Observe(1900,5100);d.Observe(2100,5350);d.Observe(2400,5650);d.Observe(2750,5900);
+        Check(!d.Observe(3300,6200),"ramp is not stable power");
+        Check(!d.Observe(3310,6500) && !d.Observe(3290,6800) && !d.Observe(3300,7099) && d.Observe(3300,7100),"one stable insertion triggers at the time boundary");
+        Check(!d.Observe(3300,7450) && !d.Observe(0,7800),"detector cannot trigger twice");
+        var gap=new SwapDetector();gap.Observe(0,1);
+        Throws(()=>gap.Observe(0,2500),"stale readings cannot bridge sleep");
+        Check(SwapDetector.Powered(1800,0) && !SwapDetector.Powered(200,0) && !SwapDetector.Powered(1800,3300),"pre-write voltage guard");
+    }
     static int Main(string[] args){
         var root=Path.Combine(Path.GetTempPath(),"ChipFlow-Test-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -53,6 +96,7 @@ class CoreTests {
             Check(Commander.Arguments(p,f,"123456789").Contains("-If JTAG -Speed 4000 -JTAGConf -1,-1"),"JTAG parameters");
             Throws(()=>Commander.Arguments(p,f,"1 -commandfile ..."),"invalid probe");
             var bad=p.Clone();bad.Chip="ABC\"\nexit";Throws(()=>Commander.Arguments(bad,f,"1234567"),"invalid model");
+            SwapChecks(p);
             var s=new Session{Plan=p};
             store.Save(p);Disk.Save(store.SessionPath,s);
             var snap=Disk.Read<Session>(store.SessionPath);snap.Check();
@@ -144,7 +188,9 @@ class CoreTests {
                 if(Path.GetFileName(args[0])!="StubCommander.exe")throw new InvalidOperationException();
                 File.Copy(args[0],stub);
                 var offline=new Library{Path=stub,Devices=lib.Devices};
-                Check(commander.Run(offline,p,f,"123456789",30).Ok,"subprocess and staged BIN with local Commander test double");
+                Throws(()=>commander.Run(offline,p,f,"123456789",30,1800),"changed voltage stops staged write");
+                Check(!File.Exists(Path.Combine(root,"writes.txt")),"voltage guard runs before LoadFile");
+                Check(commander.Run(offline,p,f,"123456789",30,3300).Ok,"subprocess and staged BIN with local Commander test double");
                 Check(!commander.Run(offline,p,g,"123456789",30).Ok,"subprocess failure stays failed");
                 Throws(()=>commander.Run(offline,p,g,"987654321",30),"pinned serial mismatch stops prior to write");
             }

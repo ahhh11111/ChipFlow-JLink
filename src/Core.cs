@@ -63,7 +63,9 @@ namespace ChipFlow {
         // Read v1.0.0 sessions without carrying simulated progress into a real batch.
         [XmlElement("Practice"), System.ComponentModel.DefaultValue(false)]
         public bool LegacyPreview;
-        public int Index, Selected;
+        public int Index, Selected, First;
+        [XmlIgnore] public int Done {get{return Index-First;}}
+        [XmlIgnore] public int Total {get{return Plan.Items.Count-First;}}
         public Phase State;
         public string Error="", Serial="";
         [XmlIgnore] public bool Locked {get{return State==Phase.Writing || State==Phase.Swap || State==Phase.Failed;}}
@@ -84,13 +86,17 @@ namespace ChipFlow {
                 State=Phase.Idle;
                 Reset();
             }
-            if(Index<0 || Index>Plan.Items.Count || (Locked && Current==null) || (State==Phase.Completed && (Index!=Plan.Items.Count || Index==0)) ||
-               (State==Phase.Idle && Index!=0)) throw new InvalidDataException(L.InvalidSession);
+            if(First<0 || First>Index || Index>Plan.Items.Count || (Locked && Current==null) || (State==Phase.Completed && (Index!=Plan.Items.Count || Done==0)) ||
+               (State==Phase.Idle && Index!=0) || (State==Phase.Swap && Done==0)) throw new InvalidDataException(L.InvalidSession);
             if(Selected<0 || Selected>=Plan.Items.Count) Selected=0;
             if(Busy){ State=Phase.Failed; Error=L.InterruptedWrite; }
             if(Locked) Selected=Index;
         }
-        public void Start(){
+        public void Start(int? startAt=null){
+            if(startAt.HasValue){
+                if(Busy || startAt.Value<0 || startAt.Value>=Plan.Items.Count)throw new InvalidOperationException(L.NoJob);
+                First=Index=startAt.Value;State=Phase.Idle;
+            }
             if(Busy || Current==null || State==Phase.Completed) throw new InvalidOperationException(L.NoJob);
             State=Phase.Writing; Selected=Index; Error="";
         }
@@ -103,13 +109,13 @@ namespace ChipFlow {
         }
         public void Reset(){
             if(Busy) throw new InvalidOperationException(L.CannotReset);
-            State=Phase.Idle; Index=0; Selected=0; Error=""; Serial="";
+            State=Phase.Idle; First=Index=0; Selected=0; Error=""; Serial="";
         }
     }
     public sealed class Preferences {
         public string Commander="", Serial="", Language="zh-CN";
         public int Timeout=180;
-        public bool Sound=true;
+        public bool Sound=true, AutoSwap=true;
         public List<string> Recent=new List<string>();
     }
     public sealed class Record {

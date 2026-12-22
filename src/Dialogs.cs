@@ -13,6 +13,7 @@ using Microsoft.Win32;
 namespace ChipFlow {
  public partial class MainShell {
     void Dialog(string title,FrameworkElement body,double width,params Button[] actions){
+        if(Monitoring)PauseMonitor();
         cover.Children.Clear();cover.Visibility=On;cover.Background=B("#68112632");
         screen.IsHitTestVisible=false;
         var frame=G("*","a,a,a");frame.Margin=new Thickness(24,18,24,22);
@@ -41,8 +42,9 @@ namespace ChipFlow {
     void Ask(string title,string text,string action,Action yes){
         Dialog(title,Para(text,14),442,Cancel(),ButtonText(action,()=>{HideDialog();yes();},null,"main"));
     }
-    void ConfirmWrite(){
-        var f=S.Current;var p=db.Choose(PreferredSerial);
+    void ConfirmWrite(int? from=null,bool resume=false){
+        int row=from??S.Index;
+        var f=P.Items[row];var p=db.Choose(PreferredSerial);
         if(f==null || p==null || S.Busy)return;
         var info=G("94,*","36,34,34,34,34");
         string[] labels={L.Firmware,L.ChipModel,L.TargetAddress,L.LinkSpeed,L.UsbProbe};
@@ -52,9 +54,14 @@ namespace ChipFlow {
             var value=At(info,T(values[i],14,Ink,true),1,i);value.ToolTip=values[i];
         }
         var preview=Box(info,"#F3F7F8",10);preview.Padding=M(15,10);
-        var note=Para(L.ConfirmChecklist+(P.Run?L.ResetAndRun:L.ResetAndHalt)+L.StayConnected,14,Sub);
-        string title=S.State==Phase.Failed?String.Format(L.RetryNumber,S.Index+1):String.Format(L.ConfirmNumber,S.Index+1,P.Items.Count);
-        Dialog(title,V(preview,MarginOf(note,0,14,0,0)),504,Cancel(),ButtonText(L.ConfirmWrite,()=>{HideDialog();WriteCurrent();},"play","main"));
+        string note=resume?L.ResumeHint:L.ConfirmChecklist+(P.Run?L.ResetAndRun:L.ResetAndHalt)+L.StayConnected;
+        if(from.HasValue && (row>0 || S.Locked))note=String.Format(L.StartAtNotice,row+1,row,P.Items.Count-row)+"\n"+note;
+        if(pref.AutoSwap && (resume || row+1<P.Items.Count))note+="\n"+L.AutoNotice;
+        string title=resume?String.Format(L.ResumeTitle,row+1):!from.HasValue && S.State==Phase.Failed?
+            String.Format(L.RetryNumber,row+1):String.Format(L.ConfirmNumber,row+1,P.Items.Count);
+        var watch=resume?ButtonText(L.ResumeWatch,()=>{HideDialog();BeginMonitoring();},"swap","accent"):null;
+        Dialog(title,V(preview,MarginOf(Para(note,14,Sub),0,14,0,0)),538,Cancel(),watch,
+            ButtonText(resume?L.FlashSwapped:L.ConfirmWrite,()=>{HideDialog();WriteCurrent(from);},"play","main"));
     }
     void ChooseList(string title,string[] items,int current,Action<int> accept){
         var list=new ListBox{Height=Math.Min(384,items.Length*41+1)};

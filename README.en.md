@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**　|　[User guide](docs/guide.en.md) · [Build and test](docs/build.en.md) · [Releases](https://github.com/ahhh11111/ChipFlow-JLink/releases)
 
-Program a sequence of microcontrollers with one J-Link probe. Assign a firmware file and model to each chip. After a successful write, ChipFlow plays a chime, shows the next model and filename, and waits for you to swap the chip.
+Program a sequence of microcontrollers with one J-Link probe. Assign a firmware file and model to each chip. After each successful write, ChipFlow plays a chime and shows the next model and file. It starts the next write when target power drops and returns to a stable level.
 
 **[Download ChipFlow · Windows x64](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/ChipFlow-win-x64.zip)**　·　[SHA-256 checksums](https://github.com/ahhh11111/ChipFlow-JLink/releases/latest/download/SHA256SUMS.txt)
 
@@ -15,11 +15,17 @@ One executable includes both languages. It opens in Simplified Chinese on first 
 1. On 64-bit Windows 10 or 11, install the [SEGGER J-Link software package](https://www.segger.com/downloads/jlink/) and make sure .NET Framework 4.8 is available. Extract the ZIP and open **ChipFlow.exe**.
 2. Drop firmware files into the queue and arrange them in the order you will swap chips. **One row represents one chip.** To repeat an image, choose **Copy to next chip** in the row menu.
 3. Choose **One model** or **Per chip**. Click a model field for SEGGER’s native device selector or use **Quick search** to search the installed catalog. Check the interface, speed and BIN start address.
-4. Check the first model and filename in the status panel.
-5. Connect the first chip, click **Start flashing** and confirm. After each successful write, swap chips according to your fixture procedures, then click **Chip swapped · Go**.
+4. Check the models, files and order. To start partway through, select a row and click **Start at chip N** below the queue.
+5. Connect the starting chip and click **Start flashing**, or use the dialog already open for a custom start. Confirm the write. Wait for the removal prompt, then power down and swap chips following your fixture procedure. Restore power after the insertion prompt.
 
 > [!IMPORTANT]
-> The operator confirms each swap. ChipFlow cannot tell whether the physical chip has changed. Continuing starts the next write immediately. If a write fails, keep the current chip in place and check the log.
+> **Auto-flash after swap** is on by default. ChipFlow monitors target [VTref](https://kb.segger.com/VTref) and cannot identify the physical chip. **Cycling power on the same chip can overwrite it with the next file.** If VTref is fixed or remains high during swaps, turn this option off and use **Chip swapped · Go** after each swap.
+
+![The queue shows live target voltage and the status panel shows the next chip and file.](docs/images/waiting.en.png)
+
+## Pause and resume
+
+Use **Pause auto-flash** while waiting or **Pause after chip** during a write. Choose **Resume auto-flash**, then **Watch for swap** if the old chip is still in place. If you have already replaced it and checked the details, choose **Flash now**. To change the starting row, pause and select **… → Start here** on the desired row. Progress counts only successful writes within the new range.
 
 ## Reuse your setup
 
@@ -34,7 +40,7 @@ Supported formats include HEX, BIN, ELF and S-Record over SWD or JTAG. The sugge
 
 ## Validation
 
-The installed device catalog, native picker, USB probe enumeration and both desktop languages were tested on Windows. The write path was exercised with a simulated Commander process. **Flashing a physical target board has not yet been verified.** Validate one board with known firmware before using a production batch.
+The installed device catalog, native picker, USB probe enumeration, live target voltage readings and both desktop languages were tested on Windows. Power transitions and writes were tested with a simulated Commander process. **The complete physical swap and write sequence remains unverified.** Validate one board with known firmware before using a production batch.
 
 [Troubleshooting and logs](docs/guide.en.md#troubleshooting) · [Report an issue](https://github.com/ahhh11111/ChipFlow-JLink/issues/new/choose)
 

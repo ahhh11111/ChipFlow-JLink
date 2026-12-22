@@ -16,8 +16,8 @@ using System.Windows.Automation;
 
 [assembly: AssemblyTitle(ChipFlow.L.ProgramDescription)]
 [assembly: AssemblyProduct(ChipFlow.L.Product)]
-[assembly: AssemblyVersion("1.1.1.0")]
-[assembly: AssemblyFileVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 namespace ChipFlow {
  public partial class MainShell : Art {
     readonly Store store;
@@ -27,7 +27,7 @@ namespace ChipFlow {
     Preferences pref=new Preferences();
     Library db=new Library();
     bool reading, importing, painting;
-    bool Frozen {get{return S.Busy || importing;}}
+    bool Frozen {get{return S.Busy || importing || Monitoring;}}
     string openWarning="";
     Grid root,screen,cover,stage;
     Border backdrop,windowOutline;
@@ -35,7 +35,7 @@ namespace ChipFlow {
     Button probe,sound,settings,enlarge,flowName,flowMenu,openFlow,newFlow;
     TextBlock flowTitle,deviceStatus,latest;
     Ellipse deviceLight;
-    Button global,individual,device,quick,port,speed,runSwitch,go,endRound;
+    Button global,individual,device,quick,port,speed,runSwitch,autoSwitch,go,endRound,pauseAfter;
     Grid config,footer;
     TextBox address;
     TextBlock modelLabel,addressLabel,addrHint,statusTitle,statusNote,progressNumber,progressTotal;
@@ -64,6 +64,8 @@ namespace ChipFlow {
                 var dir=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XinXu","ChipFlow");
                 var shell=new MainShell(new Store(dir));
                 app.DispatcherUnhandledException+=(s,e)=>{
+                    shell.pauseAfterChip=true;
+                    shell.PauseMonitor();
                     shell.Log(L.Fault+e.Exception.Message,e.Exception.ToString());
                     MessageBox.Show(shell,e.Exception.Message,L.OperationFailed,MessageBoxButton.OK,MessageBoxImage.Warning);
                     e.Handled=true;
@@ -124,9 +126,11 @@ namespace ChipFlow {
             root.Margin=WindowState==WindowState.Maximized?new Thickness(SystemParameters.WindowResizeBorderThickness.Left+4):new Thickness(0);
         };
         Closing+=(s,e)=>{
-            if(Frozen){e.Cancel=true;Log(L.WaitToClose);return;}
+            if(S.Busy || importing){e.Cancel=true;Log(L.WaitToClose);return;}
+            closing=true;PauseMonitor();
             if(!Remember(false)){
                 e.Cancel=MessageBox.Show(this,L.QuitUnsaved,L.AppName,MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes;
+                if(e.Cancel){closing=false;RefreshAll();}
             }
         };
         Loaded+=(s,e)=>{
@@ -202,9 +206,9 @@ namespace ChipFlow {
         flowMenu=At(row,IconButton("more",L.WorkflowActions,FlowOptions,34,18),4);flowMenu.Margin=new Thickness(0,0,-5,0);
     }
     void BuildSettings(Grid parent){
-        config=G("*","36,12,38,*,21,6,41,*,21,6,40,*,21,6,40,*,1,46");
-        foreach(int i in new[]{3,7,11}){config.RowDefinitions[i].MinHeight=10;config.RowDefinitions[i].MaxHeight=29;}
-        config.RowDefinitions[15].MinHeight=10;
+        config=G("*","34,8,36,*,21,5,40,*,21,5,40,*,21,5,40,*,1,37,37");
+        foreach(int i in new[]{3,7,11}){config.RowDefinitions[i].MinHeight=6;config.RowDefinitions[i].MaxHeight=29;}
+        config.RowDefinitions[15].MinHeight=6;
         config.Margin=new Thickness(21,13,21,7);
         At(parent,Card(config),2);
         At(config,H(MarginOf(I("config",19,Teal,1.9),0,0,9,0),T(L.FlashSettings,16,Ink,true)));
@@ -243,6 +247,9 @@ namespace ChipFlow {
         var run=At(config,G("*,a"),0,17);
         At(run,T(L.RunAfter,13.5,Ink,true));
         runSwitch=At(run,Btn(null,()=>{P.Run=!P.Run;Changed();},L.RunHint),1);
+        var auto=At(config,G("*,a"),0,18);
+        At(auto,T(L.AutoSwap,13.5,Ink,true)).ToolTip=L.AutoHint;
+        autoSwitch=At(auto,Btn(null,ToggleAuto,L.AutoHint),1);
     }
     void BuildStatus(){
         stage=G("68,*,126,a,a");
@@ -264,6 +271,8 @@ namespace ChipFlow {
         At(stage,MarginOf(count,0,0,20,0),2);
         endRound=At(stage,Btn(T(L.EndBatch,13,"#DAE7ED",true),EndRound,L.EndHint,Clear,"#5B7381",46),3);
         endRound.Margin=new Thickness(0,0,10,0);
+        pauseAfter=At(stage,Btn(null,TogglePauseAfter,null,Clear,"#5B7381",46),3);
+        pauseAfter.Margin=endRound.Margin;
         go=At(stage,Btn(null,ActionButton,null,"#54E3C4",null,50),4);
         go.MinWidth=166;go.Tag="10";
         go.ClickMode=ClickMode.Release;

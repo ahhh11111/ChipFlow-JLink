@@ -27,6 +27,41 @@ namespace ChipFlow {
         }
 
 
+        // Swap detection and batch position
+        public static string AutoSwap {get; private set;}
+        public static string AutoHint {get; private set;}
+        public static string AutoNotice {get; private set;}
+        public static string ResumeHint {get; private set;}
+        public static string StartAtNotice {get; private set;}
+        public static string StartHere {get; private set;}
+        public static string StartSelected {get; private set;}
+        public static string Skipped {get; private set;}
+        public static string PartialComplete {get; private set;}
+        public static string PartialCount {get; private set;}
+        public static string PauseWatch {get; private set;}
+        public static string PauseAfter {get; private set;}
+        public static string WillPause {get; private set;}
+        public static string ResumeAuto {get; private set;}
+        public static string Paused {get; private set;}
+        public static string Pausing {get; private set;}
+        public static string ResumeTitle {get; private set;}
+        public static string ResumeWatch {get; private set;}
+        public static string FlashSwapped {get; private set;}
+        public static string WaitOff {get; private set;}
+        public static string NextFile {get; private set;}
+        public static string Settling {get; private set;}
+        public static string MonitorOn {get; private set;}
+        public static string MonitorOff {get; private set;}
+        public static string AwaitRemoval {get; private set;}
+        public static string AwaitInsert {get; private set;}
+        public static string StableCheck {get; private set;}
+        public static string VoltageUnavailable {get; private set;}
+        public static string VoltageChanged {get; private set;}
+        public static string SamplingGap {get; private set;}
+        public static string MonitorFault {get; private set;}
+        public static string AutoReady {get; private set;}
+        public static string DetachedLog {get; private set;}
+
         // Session and batch status
         public static string LogWriteFailure {get; private set;}
         public static string SessionNotSaved {get; private set;}
@@ -334,6 +369,41 @@ namespace ChipFlow {
         public static void Select(string language){
             English=String.Equals(language,"en",StringComparison.OrdinalIgnoreCase);
             messages.Clear();
+
+            // Swap detection and batch position
+            AutoSwap=Text("换片后自动烧录", "Auto-flash after swap");
+            AutoHint=Text("监测目标板 VTref。稳定断电后再次稳定上电，自动烧录下一片。", "Watch target VTref. Stable power loss followed by stable power starts the next chip.");
+            AutoNotice=Text("之后按顺序自动烧录。请等提示再换片。VTref 断电再上电会触发下一片，同一芯片重新上电也可能被覆盖。", "Subsequent chips flash in order. Wait for the swap prompt. Cycling target power triggers the next write, even on the same chip.");
+            ResumeHint=Text("还没换片，请选“继续检测”，再断电换片。若已换好并核对型号和固件，点“已换片，烧录”立即写入。", "Choose “Watch for swap” before disconnecting the old chip. If the new chip is already in place, check the model and file, then choose “Flash now”.");
+            StartAtNotice=Text("从第 {0:00} 片重新计数。本轮跳过前 {1} 片，按顺序烧录剩余 {2} 片。", "Start at chip {0:00}. Skip the first {1} and flash the remaining {2} in order.");
+            StartHere=Text("从这片开始", "Start here");
+            StartSelected=Text("从第 {0:00} 片开始", "Start at chip {0:00}");
+            Skipped=Text("已跳过", "Skipped");
+            PartialComplete=Text("本轮烧录完成", "Batch complete");
+            PartialCount=Text("已烧录 {0} 片   ·   跳过前 {1} 片", "Flashed {0}   ·   Skipped {1}");
+            PauseWatch=Text("暂停自动烧录", "Pause auto-flash");
+            PauseAfter=Text("本片后暂停", "Pause after chip");
+            WillPause=Text("本片后将暂停", "Pause queued");
+            ResumeAuto=Text("继续自动烧录", "Resume auto-flash");
+            Paused=Text("已暂停 · ", "Paused · ");
+            Pausing=Text("正在暂停…", "Pausing…");
+            ResumeTitle=Text("继续烧录第 {0:00} 片", "Resume at chip {0:00}");
+            ResumeWatch=Text("继续检测", "Watch for swap");
+            FlashSwapped=Text("已换片，烧录", "Flash now");
+            WaitOff=Text("请取下第 {0:00} 片", "Remove chip {0:00}");
+            NextFile=Text("下一片   ·   ", "Next   ·   ");
+            Settling=Text("正在确认第 {0:00} 片供电", "Checking power · Chip {0:00}");
+            MonitorOn=Text("自动烧录已开启，等待目标板断电。", "Auto-flash active. Waiting for target power to drop.");
+            MonitorOff=Text("自动烧录已暂停，当前进度保留。", "Auto-flash paused. Progress retained.");
+            AwaitRemoval=Text("等待目标板断电", "Waiting for power off");
+            AwaitInsert=Text("已断开，等待下一片上电", "Target off · Waiting for power");
+            StableCheck=Text("供电稳定后自动烧录", "Checking stable power");
+            VoltageUnavailable=Text("无法读取目标板 VTref。请检查 J-Link 和目标板接线。", "Cannot read target VTref. Check the probe and target wiring.");
+            VoltageChanged=Text("目标电压不足或已变化，未开始写入。请检查目标板和 VTref。", "Power is low or changed. No write started. Check the board and VTref.");
+            SamplingGap=Text("检测中断，换片状态未知。请核实当前芯片后继续。", "Sampling interrupted. Check which chip is in place before resuming.");
+            MonitorFault=Text("换片检测已暂停", "Swap detection paused");
+            AutoReady=Text("已检测到稳定供电，准备烧录第 {0:00} 片。", "Target power stable. Preparing chip {0:00}.");
+            DetachedLog=Text("已检测到目标板断电。", "Target power off detected.");
 
             // Session and batch status
             LogWriteFailure=Text("日志无法写入磁盘 · ", "Could not write the log · ");

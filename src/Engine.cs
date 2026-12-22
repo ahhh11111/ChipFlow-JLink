@@ -211,7 +211,7 @@ namespace ChipFlow {
             }
             result.Ok=true;result.Message=L.WriteSuccess;return result;
         }
-        public Result Run(Library db,Plan plan,Firmware f,string serial,int timeout){
+        public Result Run(Library db,Plan plan,Firmware f,string serial,int timeout,int? expectedMv=null){
             string issue=db.Issue(plan,f);
             if(issue!="")throw new InvalidDataException(issue);
             string addr=db.Address(plan,f),script=Script(plan,f,addr);
@@ -230,6 +230,12 @@ namespace ChipFlow {
                 File.WriteAllText(Path.Combine(dir,"control.jlink"),script,Encoding.ASCII);
                 using(var locked=File.Open(copy,FileMode.Open,FileAccess.Read,FileShare.Read)){
                     if(locked.Length!=f.Length || Disk.Digest(locked)!=f.Hash)throw new InvalidDataException(L.ChangedDigest);
+                    // Check again after file staging so a stale voltage sample cannot trigger a write.
+                    if(expectedMv.HasValue){
+                        using(var meter=new ProbeVoltage(store,db.Path,probe.Serial)){
+                            if(!SwapDetector.Powered(meter.Read(),expectedMv.Value))throw new IOException(L.VoltageChanged);
+                        }
+                    }
                     var r=Interpret(Execute(db.Path,dir,args,Math.Max(30,Math.Min(timeout,1800))));
                     r.Raw=summary+"\n"+args+"\n"+r.Raw;r.Serial=probe.Serial;
                     return r;

@@ -13,7 +13,7 @@ namespace ChipFlow {
  public partial class MainShell {
     ListBox queue;
     TextBlock queueCount,summary;
-    Button addFiles,clear,moveUp,moveDown,remove;
+    Button addFiles,clear,moveUp,moveDown,remove,startHere;
     Border queueFrame;
     Grid empty,listArea;
     Rectangle dashed;
@@ -96,6 +96,8 @@ namespace ChipFlow {
         At(listArea,Rule(),0,2);
         var tools=At(listArea,G("*,a,a,a"),0,3);tools.Margin=M(15);
         summary=At(tools,T(L.DragHint,12,Muted));summary.Margin=M(5);
+        startHere=At(tools,ButtonText(L.StartHere,()=>StartAt(S.Selected),"play","accent",32));
+        startHere.HorizontalAlignment=LeftSide;
         moveUp=At(tools,IconButton("up",L.UpHint,()=>Move(S.Selected,S.Selected-1),32,16),1);
         moveDown=At(tools,IconButton("down",L.DownHint,()=>Move(S.Selected,S.Selected+1),32,16),2);
         remove=At(tools,IconButton("remove",L.RemoveHint,()=>RemoveAt(S.Selected),32,16),3);
@@ -169,21 +171,31 @@ namespace ChipFlow {
         });
     }
     void RowMenu(int index,Button owner){
-        if(S.Locked || importing)return;
+        if(Frozen)return;
+        var from=ButtonText(L.StartHere,()=>StartAt(index),"play","flat");from.IsEnabled=!reading;
+        if(S.Locked){PopupMenu(owner,new[]{from},196);return;}
         queue.SelectedIndex=index;
         var up=ButtonText(L.Up,()=>Move(index,index-1),"up","flat");up.IsEnabled=index>0;
         var down=ButtonText(L.Down,()=>Move(index,index+1),"down","flat");down.IsEnabled=index+1<P.Items.Count;
         var copy=ButtonText(L.Duplicate,()=>{
             P.Items.Insert(index+1,P.Items[index].Copy());S.Selected=index+1;Changed();
         },"copy","flat");copy.IsEnabled=P.Items.Count<Plan.Limit;
-        PopupMenu(owner,new[]{ButtonText(L.Replace,()=>ChooseFiles(index),"refresh","flat"),copy,up,down,null,
+        PopupMenu(owner,new[]{from,null,ButtonText(L.Replace,()=>ChooseFiles(index),"refresh","flat"),copy,up,down,null,
             ButtonText(L.Remove,()=>RemoveAt(index),"remove","danger")},196);
     }
     void UpdateQueueTools(){
         bool ok=!S.Locked && !importing;
         remove.IsEnabled=ok;moveUp.IsEnabled=ok && S.Selected>0;
         moveDown.IsEnabled=ok && S.Selected+1<P.Items.Count;
-        summary.Text=S.Locked?L.OrderLocked:L.OrderHint;
+        bool canStart=ok && S.Selected>0 && S.Selected<P.Items.Count;
+        startHere.Visibility=canStart?On:Off;startHere.IsEnabled=canStart && !reading;
+        if(canStart){
+            string caption=String.Format(L.StartSelected,S.Selected+1);
+            startHere.Content=H(MarginOf(I("play",14,Teal),0,0,7,0),T(caption,13,Teal,true));
+            AutomationProperties.SetName(startHere,caption);
+        }
+        summary.Visibility=canStart?Off:On;
+        summary.Text=Monitoring?VoltageStatus():S.Locked?L.OrderLocked:L.OrderHint;
     }
     void RefreshQueue(){
         bool any=P.Items.Count!=0;
@@ -211,7 +223,7 @@ namespace ChipFlow {
         var outer=(Grid)queue.Items[i];
         var f=P.Items[i];bool current=i==S.Index;
         string model=P.Device(f),addr=db.Address(P,f),issue=db.Issue(P,f);
-        string token=String.Join(":",f.Name,f.Hash,model,addr,issue,S.State.ToString(),S.Index.ToString(),P.Separate.ToString(),importing.ToString(),i.ToString());
+        string token=String.Join(":",f.Name,f.Hash,model,addr,issue,S.State.ToString(),S.Index.ToString(),S.First.ToString(),P.Separate.ToString(),Frozen.ToString(),i.ToString());
         if((string)outer.Tag==token)return;
         outer.Tag=token;outer.Children.Clear();
         var row=At(outer,G("57,*,163,75,42"));row.Height=63;
@@ -230,7 +242,8 @@ namespace ChipFlow {
         pick.Margin=new Thickness(-5,0,11,0);pick.Padding=M(4);pick.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         pick.IsEnabled=!Frozen && (!S.Locked || current && (P.Separate || S.Index==0));
         Border status;
-        if(i<S.Index)status=TagText(L.Done,Teal,"#DBF5E9");
+        if(i<S.First)status=TagText(L.Skipped,Muted,"#F1F3F5");
+        else if(i<S.Index)status=TagText(L.Done,Teal,"#DBF5E9");
         else if(current && S.Busy)status=TagText(L.Writing,Teal,"#CEF4EC");
         else if(current && S.State==Phase.Failed)status=TagText(L.Failed,Red,"#FDE8E7");
         else if(current && S.State==Phase.Swap)status=TagText(L.Swap,Orange,"#FFF0D4");
@@ -238,7 +251,7 @@ namespace ChipFlow {
         else status=TagText(L.Ready,Sub,"#EEF2F6");
         if(issue!="")status.ToolTip=issue;At(row,status,3);
         Button more=null;more=At(row,IconButton("more",L.FileActions,()=>RowMenu(i,more),30,16),4);
-        more.IsEnabled=!S.Locked && !importing;
+        more.IsEnabled=!Frozen;
     }
  }
 }

@@ -131,6 +131,7 @@ namespace ChipFlow {
             }
             UpdateAddress();
             SwitchFace(runSwitch,P.Run);
+            SwitchFace(autoSwitch,pref.AutoSwap);autoSwitch.IsEnabled=!Frozen;
         }finally{painting=was;}
     }
     void UpdateAddress(){
@@ -172,7 +173,7 @@ namespace ChipFlow {
     }
     void ToggleAudio(){pref.Sound=!pref.Sound;SavePreferences();if(pref.Sound)Tones.Play(0);RefreshAll();}
     void UpdateMeter(){
-        double frac=P.Items.Count==0?0:Math.Min(1.0,(double)S.Index/P.Items.Count);
+        double frac=S.Total==0?0:Math.Min(1.0,(double)S.Done/S.Total);
         barValue.Width=progressBar.ActualWidth*frac;
         TaskbarItemInfo.ProgressState=S.Busy?TaskbarItemProgressState.Indeterminate:S.State==Phase.Failed?TaskbarItemProgressState.Error:S.State==Phase.Swap?TaskbarItemProgressState.Paused:TaskbarItemProgressState.None;
         TaskbarItemInfo.ProgressValue=frac;
@@ -188,8 +189,8 @@ namespace ChipFlow {
         bool enabled=P.Items.Count>0 && !Frozen && !reading;
         if(importing){title=L.Importing;note=L.CopyingFiles;key="download";}
         else if(S.State==Phase.Completed){
-            title=L.BatchComplete;
-            note=L.BatchFinished+P.Items.Count+L.RemoveLastChip;
+            title=S.First==0?L.BatchComplete:L.PartialComplete;
+            note=S.First==0?L.BatchFinished+P.Items.Count+L.RemoveLastChip:String.Format(L.PartialCount,S.Done,S.First);
             key="checkCircle";btn=L.AnotherBatch;symbol="refresh";bg="#103F40";
         }else if(f!=null){
             string which=String.Format(L.ChipNumber,S.Index+1);
@@ -201,7 +202,12 @@ namespace ChipFlow {
             }else if(S.State==Phase.Swap){
                 title=L.InsertNext+which;
                 key="swap";bg="#123F43";symbol="check";btn=L.ConfirmSwap;
-                if(issue!=""){note=issue;btn=L.CheckSettings;symbol="config";}
+                if(Monitoring){
+                    if(!detector.Detached){title=String.Format(L.WaitOff,S.Index);note=L.NextFile+note;}
+                    else if(detector.Stabilizing){title=String.Format(L.Settling,S.Index+1);key="bolt";}
+                    symbol="pause";btn=monitor.IsCancellationRequested?L.Pausing:L.PauseWatch;
+                }else if(issue!=""){note=issue;btn=L.CheckSettings;symbol="config";}
+                else if(pref.AutoSwap){title=L.Paused+which;btn=L.ResumeAuto;symbol="play";}
             }else if(S.State==Phase.Failed){
                 title=L.WriteUnconfirmed+" · "+which;
                 note=L.TranslateMessage(S.Error);key="alert";color="#FFAC9F";bg="#502D39";btn=L.RetryChip;symbol="refresh";
@@ -217,14 +223,22 @@ namespace ChipFlow {
         backdrop.Background=Grad(bg,S.State==Phase.Failed?"#392C37":"#142D3E",12);
         statusTitle.Text=title;statusTitle.ToolTip=title;statusNote.Text=note;statusNote.ToolTip=note;
         stateIcon.Background=B("#16FFFFFF");stateIcon.Child=I(key,30,color,1.65);
-        progressNumber.Text=S.Index.ToString();progressTotal.Text="/ "+P.Items.Count;
+        progressNumber.Text=S.Done.ToString();progressTotal.Text="/ "+S.Total;
         go.Content=H(MarginOf(I(symbol,18,"#0B3438",2),0,0,8,0),T(btn,15,"#0B3438",true));
         AutomationProperties.SetName(go,btn);
-        go.Background=B("#5AE1C5");go.IsEnabled=enabled && DateTime.UtcNow>=nextAllowed;
-        endRound.Visibility=S.Locked && !S.Busy?On:Off;
+        go.Background=B(Monitoring?"#D8F4EF":"#5AE1C5");
+        go.IsEnabled=Monitoring?!monitor.IsCancellationRequested:enabled && DateTime.UtcNow>=nextAllowed;
+        endRound.Visibility=S.Locked && !S.Busy && !Monitoring?On:Off;
+        pauseAfter.Visibility=S.Busy && pref.AutoSwap && S.Index+1<P.Items.Count?On:Off;
+        if(pauseAfter.Visibility==On){
+            string pauseLabel=pauseAfterChip?L.WillPause:L.PauseAfter;
+            pauseAfter.Content=T(pauseLabel,13,pauseAfterChip?"#FFD684":"#DAE7ED",true);
+            AutomationProperties.SetName(pauseAfter,pauseLabel);
+        }
         UpdateMeter();
     }
     void ActionButton(){
+        if(Monitoring){PauseMonitor();return;}
         if(!go.IsEnabled || Frozen || reading || nativeOpen || cover.Visibility==On || DateTime.UtcNow<nextAllowed)return;
         if(S.State==Phase.Completed){S.Reset();Remember();RefreshAll();return;}
         if(S.Current==null)return;
@@ -242,15 +256,21 @@ namespace ChipFlow {
                 else Log(L.ProbeReady);
             });return;
         }
-        if(S.State==Phase.Swap){WriteCurrent();return;}
-        ConfirmWrite();
+        if(S.State==Phase.Swap && !pref.AutoSwap){WriteCurrent();return;}
+        ConfirmWrite(null,S.State==Phase.Swap);
     }
-    async void WriteCurrent(){
-        if(Frozen || reading || S.Current==null || S.State==Phase.Completed)return;
+    async void WriteCurrent(int? from=null,int? detectedMv=null){
+        if(Frozen || closing || reading || nativeOpen || cover.Visibility==On)return;
+        if(!from.HasValue && (S.Current==null || S.State==Phase.Completed))return;
+        int index=from??S.Index;
+        if(index<0 || index>=P.Items.Count || db.Issue(P,P.Items[index])!=""){RefreshAll();return;}
+        if(detectedMv.HasValue && (!pref.AutoSwap || S.State!=Phase.Swap || from.HasValue))return;
         var probeNow=db.Choose(PreferredSerial);
         if(probeNow==null){Log(L.ProbeChanged);return;}
         S.Serial=probeNow.Serial;
-        var f=S.Current;S.Start();
+        S.Start(from);var f=S.Current;pauseAfterChip=false;
+        bool chain=pref.AutoSwap && S.Index+1<P.Items.Count;
+        int? expectedMv=detectedMv??(chain?(int?)0:null);
         if(!Remember()){
             S.Finish(false,L.CannotCheckpoint);RefreshAll();return;
         }
@@ -258,22 +278,27 @@ namespace ChipFlow {
         Log(L.Flash+L.StartedChip+num+L.ChipSeparator+Describe(f),(P.Name==""?L.NewWorkflow:P.Name)+"  USB "+S.Serial);
         elapsed.Restart();clock.Start();RefreshAll();
         Result result;
-        try{result=await Task.Run(()=>engine.Run(db,P,f,S.Serial,pref.Timeout));}
+        try{result=await Task.Run(()=>engine.Run(db,P,f,S.Serial,pref.Timeout,expectedMv));}
         catch(Exception ex){result=new Result{Message=ex.Message,Raw=ex.ToString()};}
         elapsed.Stop();clock.Stop();
         S.Finish(result.Ok,result.Message);
         Log(L.ChipPrefix+num+L.ChipSeparator+result.Message+"   ("+elapsed.Elapsed.TotalSeconds.ToString("0.0")+" s)",result.Raw);
-        if(!Remember()){
+        bool checkpoint=Remember();
+        if(!checkpoint){
             Log(L.SaveProgressFailed);
             Notice(L.ProgressErrorTitle,L.ProgressErrorDetail);
         }
         nextAllowed=DateTime.UtcNow.AddMilliseconds(800);
-        RefreshAll();Keyboard.ClearFocus();if(pref.Sound)Tones.Play(!result.Ok?1:S.State==Phase.Completed?2:0);
-        await Task.Delay(850);if(!S.Busy)UpdateStatus();
+        Keyboard.ClearFocus();
+        if(checkpoint && result.Ok && chain && !pauseAfterChip && S.State==Phase.Swap && !closing && cover.Visibility!=On &&
+            db.Issue(P,S.Current)=="")BeginMonitoring();
+        else RefreshAll();
+        if(pref.Sound)Tones.Play(!result.Ok?1:S.State==Phase.Completed?2:0);
+        await Task.Delay(850);if(!S.Busy && !closing)UpdateStatus();
     }
     void EndRound(){
-        if(!S.Locked || S.Busy)return;
-        Ask(L.EndBatchTitle,L.CompletedSoFar+S.Index+" / "+P.Items.Count+L.ResetWarning,L.EndBatch,()=>{
+        if(!S.Locked || Frozen)return;
+        Ask(L.EndBatchTitle,L.CompletedSoFar+S.Done+" / "+S.Total+L.ResetWarning,L.EndBatch,()=>{
             S.Reset();Remember();Log(L.BatchEnded);RefreshAll();
         });
     }
