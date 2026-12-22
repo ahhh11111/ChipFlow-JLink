@@ -1,0 +1,31 @@
+# Windows and IDE output
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.pdb
+Thumbs.db
+Desktop.ini
+.DS_Store
+# Test output, proprietary tools, saved workflows and target firmware
+*.exe
+*.dll
+*.log
+*.tmp
+*.zip
+*.xflow
+*.image
+*.jlink
+*.bin
+*.hex
+*.elf
+*.s19
+*.s37
+*.mot
+*.srec
+*.s
+settings.xml
+session.xml
+catalog.xml
+devices.xml

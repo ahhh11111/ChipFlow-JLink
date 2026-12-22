@@ -1,0 +1,234 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Shell;
+using System.Windows.Interop;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using System.Windows.Automation;
+
+[assembly: AssemblyTitle(ChipFlow.L.ProgramDescription)]
+[assembly: AssemblyProduct(ChipFlow.L.Product)]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
+namespace ChipFlow {
+ public partial class MainShell : Art {
+    readonly Store store;
+    readonly Commander engine;
+    Session S=new Session();
+    Plan P{get{return S.Plan;}}
+    Preferences pref=new Preferences();
+    Library db=new Library();
+    bool reading, importing, painting;
+    bool Frozen {get{return S.Busy || importing;}}
+    string openWarning="";
+    Grid root,screen,cover,stage;
+    Border backdrop;
+    Button probe,sound,settings,enlarge,save,flowName,saveAs,openFlow,newFlow;
+    TextBlock flowTitle,deviceStatus,latest;
+    Ellipse deviceLight;
+    Border flowBadge;
+    Button global,individual,device,quick,port,speed,runSwitch,practice,go,endRound;
+    Grid config,footer;
+    TextBox address;
+    TextBlock modelLabel,addressLabel,addrHint,statusTitle,statusNote,progressNumber,progressTotal,practiceName;
+    Border stateIcon,barValue;
+    Grid progressBar;
+    Button resetAddress;
+    Border nameHost;
+    readonly DispatcherTimer clock=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(300)};
+    bool started;
+
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd,int cmd);
+#if !WINDOW_TESTS
+    [STAThread] public static void Main(){
+        bool created;
+        using(var mutex=new Mutex(true,@"Local\XinXu.ChipFlow.Owner.9D589BF73D",out created)){
+            if(!created){
+                var current=System.Diagnostics.Process.GetCurrentProcess();
+                foreach(var other in System.Diagnostics.Process.GetProcessesByName(current.ProcessName)){
+                    if(other.Id==current.Id || other.MainWindowHandle==IntPtr.Zero)continue;
+                    ShowWindow(other.MainWindowHandle,9);SetForegroundWindow(other.MainWindowHandle);return;
+                }
+                MessageBox.Show(L.AlreadyRunning,L.AppName);return;
+            }
+            try{
+                var app=new Application();LoadStyles(app);
+                var dir=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XinXu","ChipFlow");
+                var shell=new MainShell(new Store(dir));
+                app.DispatcherUnhandledException+=(s,e)=>{
+                    shell.Log(L.Fault+e.Exception.Message,e.Exception.ToString());
+                    MessageBox.Show(shell,e.Exception.Message,L.OperationFailed,MessageBoxButton.OK,MessageBoxImage.Warning);
+                    e.Handled=true;
+                };
+                app.Run(shell);
+            }catch(Exception e){MessageBox.Show(e.Message,L.StartupFailed,MessageBoxButton.OK,MessageBoxImage.Error);}
+        }
+    }
+#endif
+    public MainShell(Store files){
+        store=files; engine=new Commander(files);
+        try{if(File.Exists(store.PrefsPath))pref=Disk.Read<Preferences>(store.PrefsPath);}
+        catch(Exception){openWarning=L.DefaultSettings;}
+        if(pref.Recent==null)pref.Recent=new System.Collections.Generic.List<string>();
+        try{
+            if(File.Exists(store.SessionPath))S=Disk.Read<Session>(store.SessionPath);
+            S.Check();store.Collect(S);
+        }catch(Exception ex){S=new Session();openWarning=L.SessionWarning+ex.Message;}
+        Title=L.WindowTitle;FontFamily=NormalFont;FontSize=14;Foreground=B(Ink);
+        Background=B("#F3F6F8");WindowStartupLocation=WindowStartupLocation.CenterScreen;
+        Rect work=SystemParameters.WorkArea;
+        double scale=Math.Min(1,Math.Min((work.Width-16)/995.0,(work.Height-14)/732.0));
+        MinWidth=978*scale;MinHeight=728*scale;Width=Math.Min(1140*scale,work.Width-16);
+        Height=Math.Min(796*scale,work.Height-14);
+        WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.CanResize;
+        WindowChrome.SetWindowChrome(this,new WindowChrome{CaptionHeight=60*scale,GlassFrameThickness=new Thickness(0),
+            ResizeBorderThickness=new Thickness(5),UseAeroCaptionButtons=false,CornerRadius=new CornerRadius(0)});
+        TaskbarItemInfo=new TaskbarItemInfo();
+        UseLayoutRounding=true;SnapsToDevicePixels=true;
+        TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
+        root=G();root.Background=Background;Content=root;
+        if(scale<1)root.LayoutTransform=new ScaleTransform(scale,scale);
+        screen=At(root,G("*","64,78,*,18,116,48"));
+        BuildHeader();BuildFlowBar();
+        var middle=At(screen,G("*,18,338"),0,2);middle.Margin=M(26);
+        BuildQueue(middle);BuildSettings(middle);BuildStatus();BuildFooter();
+        cover=At(root,G());cover.Visibility=Off;
+        WindowChrome.SetIsHitTestVisibleInChrome(cover,true);
+        AllowDrop=true;
+        PreviewDragOver+=DragFiles;PreviewDrop+=DropFiles;DragLeave+=(s,e)=>HighlightDrop(false);
+        PreviewKeyDown+=HotKeys;
+        StateChanged+=(s,e)=>{
+            enlarge.Content=I(WindowState==WindowState.Maximized?"restore":"max",16,Ink,1.55);
+            root.Margin=WindowState==WindowState.Maximized?new Thickness(SystemParameters.WindowResizeBorderThickness.Left+4):new Thickness(0);
+        };
+        Closing+=(s,e)=>{
+            if(Frozen){e.Cancel=true;Log(L.WaitToClose);return;}
+            if(!Remember(false)){
+                e.Cancel=MessageBox.Show(this,L.QuitUnsaved,L.AppName,MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes;
+            }
+        };
+        Loaded+=(s,e)=>{
+            if(started)return;started=true;
+            RefreshAll();
+            Scan(true);
+            if(openWarning!="")Notice(L.WorkspaceNote,openWarning);
+        };
+        clock.Tick+=(s,e)=>{if(S.Busy)UpdateStatus();};
+        RefreshAll();
+    }
+    void BuildHeader(){
+        var header=G("a,*,a,a,a,a,a,a,a,a,a");
+        header.Margin=new Thickness(26,0,9,0);
+        var baseBar=At(screen,Box(header,White,0));
+        baseBar.BorderThickness=new Thickness(0,0,0,1);baseBar.BorderBrush=B(Line);
+        var title=T(L.AppName,21,Ink,true);title.FontWeight=FontWeights.Bold;title.Margin=M(11);
+        At(header,H(Mark(35),title,MarginOf(Rule(true),4,0,15,0),T(L.Subtitle,14,Sub)));
+        deviceLight=new Ellipse{Width=8,Height=8,Fill=B("#9CACBA"),Margin=new Thickness(2,0,9,0)};
+        deviceStatus=T(L.Scanning,13,Sub,true);deviceStatus.MaxWidth=178;
+        probe=At(header,Btn(H(deviceLight,deviceStatus,MarginOf(I("refresh",15,Muted),10,0,0,0)),()=>Scan(false),L.ScanUsb),2);
+        At(header,Rule(true),3);
+        sound=At(header,IconButton("sound",L.Sound,ToggleAudio,37,20),4);
+        settings=At(header,IconButton("settings",L.Settings,SettingsDialog,37,20),5);
+        At(header,MarginOf(Rule(true),11,0,10,0),6);
+        At(header,IconButton("min",L.Minimize,()=>WindowState=WindowState.Minimized,40,17,Ink),7);
+        enlarge=At(header,IconButton("max",L.Maximize,()=>WindowState=WindowState==WindowState.Normal?WindowState.Maximized:WindowState.Normal,40,16,Ink),8);
+        At(header,IconButton("close",L.Close,Close,40,17,Ink),9);
+        foreach(var b in header.Children.OfType<Button>())WindowChrome.SetIsHitTestVisibleInChrome(b,true);
+    }
+    void BuildFlowBar(){
+        var row=At(screen,G("a,a,*,a,a,a,a"),0,1);row.Margin=M(26);
+        flowTitle=T("",21,Ink,true);flowTitle.MaxWidth=320;
+        flowName=At(row,Btn(H(flowTitle,MarginOf(I("chev",17,Sub,2.1),10,3,2,0)),LibraryDialog,L.SwitchFlow,Clear,null,42));
+        flowName.Padding=M(0);flowName.HorizontalAlignment=LeftSide;
+        nameHost=At(row,Box(null,Clear,0),1);nameHost.Margin=M(12);
+        openFlow=At(row,ButtonText(L.Library,LibraryDialog,"folder","flat"),3);openFlow.ToolTip=L.LibraryHint;
+        newFlow=At(row,ButtonText(L.New,NewPlan,"add","outline"),4);newFlow.Margin=M(8);newFlow.ToolTip=L.NewHint;
+        save=At(row,ButtonText(L.SaveWorkflow,()=>SavePlan(false),"save"),5);save.ToolTip=L.SaveHint;
+        saveAs=At(row,IconButton("more",L.WorkflowActions,FlowOptions,34,18),6);saveAs.Margin=new Thickness(6,0,-5,0);
+    }
+    void BuildSettings(Grid parent){
+        config=G("*","36,12,38,*,21,6,41,*,21,6,40,*,21,6,40,*,1,46");
+        foreach(int i in new[]{3,7,11}){config.RowDefinitions[i].MinHeight=10;config.RowDefinitions[i].MaxHeight=29;}
+        config.RowDefinitions[15].MinHeight=10;
+        config.Margin=new Thickness(21,13,21,7);
+        At(parent,Card(config),2);
+        At(config,H(MarginOf(I("config",19,Teal,1.9),0,0,9,0),T(L.FlashSettings,16,Ink,true)));
+        var modes=G("*,*");
+        global=At(modes,Btn(null,()=>Mode(false),L.SharedHint,Clear,null,32));
+        individual=At(modes,Btn(null,()=>Mode(true),L.SeparateHint,Clear,null,32),1);
+        At(config,Box(modes,"#EFF3F6",9,null,3),0,2);
+        var modelHead=At(config,G("*,a"),0,4);
+        modelLabel=At(modelHead,T(L.ChipModel,13,Sub,true));
+        quick=At(modelHead,Btn(H(I("search",13,Teal),MarginOf(T(L.QuickSearch,12,Teal),4,0,0,0)),QuickDialog,L.RecentHint,Clear,null,22),1);quick.Padding=M(0);
+        device=At(config,Btn(null,DeviceDialog,L.ChooseModel,White,"#D8E1E7",41),0,6);
+        device.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+        var labels=At(config,G("*,12,*"),0,8);
+        At(labels,T(L.Interface,13,Sub,true));
+        At(labels,T(L.Speed,13,Sub,true),2);
+        var options=At(config,G("*,12,*"),0,10);
+        port=At(options,Btn(null,ShowPorts,L.Interface,White,"#D8E1E7",40));
+        speed=At(options,Btn(null,ShowSpeeds,L.LinkSpeed,White,"#D8E1E7",40),2);
+        port.HorizontalContentAlignment=speed.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+        var adrLabels=At(config,G("*,a"),0,12);
+        addressLabel=At(adrLabels,T(L.Address,13,Sub,true));
+        addrHint=At(adrLabels,T(L.BinOnly,12,Muted),1);
+        var addr=At(config,G("*,a"),0,14);
+        address=At(addr,Input("",10));address.FontFamily=Mono;
+        AutomationProperties.SetName(address,L.BinAddress);
+        address.TextChanged+=(s,e)=>{
+            if(painting || !address.IsEnabled || S.Picked==null)return;
+            S.Picked.Address=address.Text.Trim();Changed(false);AddressColor();UpdateStatus();UpdateRow(S.Selected);
+        };
+        address.LostKeyboardFocus+=(s,e)=>{if(!painting)UpdateConfig();};
+        address.KeyDown+=(s,e)=>{if(e.Key==Key.Enter){e.Handled=true;Keyboard.ClearFocus();UpdateConfig();}};
+        resetAddress=At(addr,IconButton("refresh",L.ResetAddress,()=>{
+            if(S.Picked!=null){S.Picked.Address="";Changed();}
+        },34,16),1);resetAddress.Margin=new Thickness(5,0,0,0);
+        At(config,Rule(),0,16);
+        var run=At(config,G("*,a"),0,17);
+        At(run,T(L.RunAfter,13.5,Ink,true));
+        runSwitch=At(run,Btn(null,()=>{P.Run=!P.Run;Changed();},L.RunHint),1);
+    }
+    void BuildStatus(){
+        stage=G("68,*,126,a,a");
+        stage.Margin=M(24);
+        var area=G();
+        var pattern=At(area,StatusPattern());pattern.HorizontalAlignment=RightSide;pattern.Margin=new Thickness(0,0,125,0);
+        At(area,stage);
+        backdrop=At(screen,Box(area,"#142F3F",15),0,4);
+        backdrop.Margin=M(26);backdrop.ClipToBounds=true;
+        stateIcon=At(stage,Box(null,"#224858",28));stateIcon.Width=56;stateIcon.Height=56;stateIcon.HorizontalAlignment=LeftSide;
+        statusTitle=T("",21,White,true);statusNote=T("",13,"#BDCED8");statusNote.Margin=new Thickness(0,6,0,0);
+        At(stage,MarginOf(V(statusTitle,statusNote),5,0,22,0),1);
+        var count=G("*","a,8,4");count.VerticalAlignment=Centered;
+        progressNumber=T("0",21,White,true);progressTotal=T("/ 0",14,"#BDD1DA",true);
+        At(count,H(T(L.Done,12,"#C0D2DB"),MarginOf(progressNumber,9,0,6,2),progressTotal));
+        progressBar=G();barValue=At(progressBar,Box(null,"#53E1C6",2));barValue.HorizontalAlignment=LeftSide;barValue.Width=0;
+        At(count,Box(progressBar,"#395563",2),0,2);
+        progressBar.SizeChanged+=(s,e)=>UpdateMeter();
+        At(stage,MarginOf(count,0,0,20,0),2);
+        endRound=At(stage,Btn(T(L.EndBatch,13,"#DAE7ED",true),EndRound,L.EndHint,Clear,"#5B7381",46),3);
+        endRound.Margin=new Thickness(0,0,10,0);
+        go=At(stage,Btn(null,ActionButton,null,"#54E3C4",null,50),4);
+        go.MinWidth=166;go.Tag="10";
+        go.ClickMode=ClickMode.Release;
+    }
+    void BuildFooter(){
+        footer=At(screen,G("a,*,a"),0,5);footer.Margin=M(26);
+        var log=At(footer,ButtonText(L.FlashLog,LogDialog,"log","flat",32));log.Padding=M(0);log.ToolTip=L.LogHint;
+        latest=At(footer,T("",12.5,Muted),1);latest.Margin=M(16);
+        practiceName=T(L.DryRunMode,13,Sub,true);
+        practice=Btn(null,TogglePractice,L.DryRunHint);
+        At(footer,H(practiceName,MarginOf(practice,9,0,0,0)),2);
+    }
+ }
+}
