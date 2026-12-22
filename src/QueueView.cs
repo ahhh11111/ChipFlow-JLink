@@ -164,7 +164,7 @@ namespace ChipFlow {
     }
     void ClearQueue(){
         if(S.Locked || importing || P.Items.Count==0)return;
-        Ask(L.ConfirmClear,L.ClearPrompt+P.Items.Count+L.SavedUnaffected,L.ClearAll,()=>{
+        Ask(L.ConfirmClear,L.ClearPrompt+P.Items.Count+L.ClearDetail,L.ClearAll,()=>{
             P.Items.Clear();S.Selected=0;Changed();
         });
     }

@@ -56,7 +56,7 @@ class CoreTests {
             var s=new Session{Plan=p};
             store.Save(p);Disk.Save(store.SessionPath,s);
             var snap=Disk.Read<Session>(store.SessionPath);snap.Check();
-            Check(snap.Plan.Items[1].Name==g.Name && snap.Plan.Items[0].Address=="8002000","persist ordered draft");
+            Check(snap.Plan.Items[1].Name==g.Name && snap.Plan.Items[0].Address=="8002000","persist ordered workflow");
             int broken;var second=p.Clone();second.Id=Guid.NewGuid().ToString("N");second.Name="另一流程";second.Separate=true;store.Save(second);
             Check(store.All(out broken).Count==2 && broken==0,"multiple saved flows");
             var package=Path.Combine(root,"甲.xflow");store.Export(p,package);
@@ -64,6 +64,41 @@ class CoreTests {
             var unpacked=store2.Import(package);
             Check(unpacked.Id=="" && unpacked.Items[0].Hash==f.Hash && unpacked.Items[1].Hash==g.Hash,"portable flow round-trip");
             store2.CheckFile(f);
+            var draft=new Session{Plan=unpacked,Dirty=true};
+            var untouched=new Session{LegacyEdit=true};untouched.Check();
+            Check(!untouched.Dirty && untouched.Plan.Id=="","ignore blank legacy workspace with default settings");
+            store2.Persist(draft);
+            string firstId=draft.Plan.Id;
+            Check(!draft.Dirty && store2.All(out broken).Single().Plan.Name==p.Name,"new edit creates one workflow");
+            var recovered=Disk.Read<Session>(store2.SessionPath);recovered.Check();
+            Check(recovered.Dirty && recovered.Plan.Id==firstId,"interrupted commit retains the intended ID");
+            store2.Persist(recovered);
+            Check(store2.All(out broken).Count==1 && !recovered.Dirty,"recovery replay is idempotent");
+            using(var blocked=File.Open(store2.FlowPath(firstId),FileMode.Open,FileAccess.Read,FileShare.Read)){
+                recovered.Plan.Speed=1000;recovered.Dirty=true;
+                Throws(()=>store2.Persist(recovered),"report a locked workflow instead of losing an edit");
+                Check(recovered.Dirty && Disk.Read<Plan>(store2.FlowPath(firstId)).Speed==4000,"keep previous version until replacement succeeds");
+            }
+            recovered=Disk.Read<Session>(store2.SessionPath);recovered.Check();
+            store2.Persist(recovered);
+            Check(store2.All(out broken).Single().Plan.Speed==1000,"pending edit recovered after releasing file lock");
+            store2.Persist(recovered);
+            Check(!Disk.Read<Session>(store2.SessionPath).Dirty,"clean exit clears pending edit");
+            string baseline=File.ReadAllText(store2.SessionPath);
+            File.WriteAllText(store2.SessionPath,baseline.Replace("<Index>","<Dirty>true</Dirty><Index>"));
+            var migrated=Disk.Read<Session>(store2.SessionPath);migrated.Check();
+            migrated.Plan.Speed=500;
+            store2.Persist(migrated);
+            Check(migrated.Plan.Id!=firstId && migrated.Plan.Name==p.Name+" (2)" && store2.All(out broken).Count==2 &&
+                Disk.Read<Plan>(store2.FlowPath(firstId)).Speed==1000,"legacy edits become a copy without overwriting the original");
+            Check(store2.UniqueName(p.Name.ToLowerInvariant())==p.Name.ToLowerInvariant()+" (3)","case insensitive name collisions");
+            string longName=store2.UniqueName(new string('a',59)+"\U0001F642");
+            Check(Plan.ValidName(longName) && longName.Length==59,"truncate without splitting a surrogate pair");
+            Check(store2.Remove(migrated,firstId)==migrated && !File.Exists(store2.FlowPath(firstId)),"deleting another workflow keeps active session");
+            using(var blocked=File.Open(store2.FlowPath(migrated.Plan.Id),FileMode.Open,FileAccess.Read,FileShare.Read)){
+                Throws(()=>store2.Remove(migrated,migrated.Plan.Id),"report a blocked deletion");
+                Check(Disk.Read<Session>(store2.SessionPath).Plan.Id==migrated.Plan.Id,"failed deletion restores session");
+            }
             var lockedFile=File.Open(store.SessionPath,FileMode.Open,FileAccess.Read,FileShare.Read);
             var release=new Thread(()=>{Thread.Sleep(90);lockedFile.Dispose();});
             release.Start();Disk.Save(store.SessionPath,s);release.Join();

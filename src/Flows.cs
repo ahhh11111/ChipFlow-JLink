@@ -10,50 +10,58 @@ using Microsoft.Win32;
 
 namespace ChipFlow {
  public partial class MainShell {
-    void Protect(Action next){
-        if(S.Locked || importing)return;
-        if(!S.Dirty){next();return;}
-        Dialog(L.KeepChanges,Para("“"+(P.Name==""?L.NewWorkflow:P.Name)+L.UnsavedPrompt,14),472,
-            ButtonText(L.Discard,()=>{HideDialog();next();},null,"danger"),Cancel(),ButtonText(L.SaveContinue,()=>{HideDialog();SavePlan(false,next);},null,"main"));
+    bool CanSwitch(){
+        return !S.Locked && !importing && (!S.Dirty || Remember());
     }
-    void ChangePlan(Plan p,bool dirty){
-        S=new Session{Plan=p,Dirty=dirty};Remember();RefreshAll();
-        Log(p.Name==""?L.WorkflowCreated:L.WorkflowOpened+p.Name+"   ·   "+L.ChipCount(p.Items.Count));
+    void ChangePlan(Plan plan,bool create=false){
+        var next=new Session{Plan=plan};
+        if(create){
+            store.Identify(plan);
+            store.Save(plan);
+        }
+        store.Persist(next);
+        S=next;RefreshAll();
+        Log(plan.Name==""?L.WorkflowCreated:L.WorkflowOpened+plan.Name+"   ·   "+L.ChipCount(plan.Items.Count));
     }
-    void NewPlan(){Protect(()=>ChangePlan(new Plan(),false));}
-    void SavePlan(bool copy,Action then=null,bool rename=false){
-        if(Frozen)return;
-        Action<string> commit=name=>{
-            try{
-                var data=P.Clone();data.Name=name;
-                if(copy || data.Id=="")data.Id=Guid.NewGuid().ToString("N");
-                store.Save(data);P.Name=data.Name;P.Id=data.Id;S.Dirty=false;
-                HideDialog();Remember();RefreshAll();Log(L.WorkflowSaved+P.Name+"   ·   "+L.ChipCount(P.Items.Count));
-                if(then!=null)then();
-            }catch(Exception ex){Notice(L.SavePlanFailed,ex.Message);}
-        };
-        if(!copy && !rename && P.Id!=""){commit(P.Name);return;}
-        var value=Input(P.Name==""?"":copy?P.Name.Substring(0,Math.Min(57,P.Name.Length))+L.CopySuffix:P.Name,60);
-        var hint=T(L.StorageHint,13,Muted);
+    void NewPlan(){
+        if(!CanSwitch())return;
+        try{ChangePlan(new Plan());}
+        catch(Exception ex){Notice(L.OpenFailed,ex.Message);}
+    }
+    void NamePlan(bool copy){
+        if(Frozen || (copy && (S.Locked || P.Id=="")) || (S.Dirty && !Remember()))return;
+        string initial=P.Name;
+        try{if(copy)initial=store.UniqueName(P.Name,L.CopySuffix);}
+        catch(Exception ex){Notice(L.SavePlanFailed,ex.Message);return;}
+        var value=Input(initial,60);
+        var hint=T("",13,Red);hint.Visibility=Off;
         var label=T(L.WorkflowName,13,Sub,true);
         Action confirm=()=>{
             string name=value.Text.Trim();
-            if(!Plan.ValidName(name)){hint.Text=L.NameLength;hint.Foreground=B(Red);value.Focus();return;}
-            int broken;
-            if(store.All(out broken).Any(r=>(copy || r.Plan.Id!=P.Id) && r.Plan.Name.Equals(name,StringComparison.OrdinalIgnoreCase))){
-                hint.Text=L.DuplicateName;hint.Foreground=B(Red);return;
-            }
-            commit(name);
+            if(!Plan.ValidName(name)){hint.Text=L.NameLength;hint.Visibility=On;value.Focus();return;}
+            try{
+                int broken;
+                if(store.All(out broken).Any(r=>(copy || r.Plan.Id!=P.Id) && r.Plan.Name.Equals(name,StringComparison.OrdinalIgnoreCase))){
+                    hint.Text=L.DuplicateName;hint.Visibility=On;value.Focus();return;
+                }
+                HideDialog();
+                if(copy){
+                    var plan=P.Clone();plan.Name=name;plan.Id="";
+                    ChangePlan(plan,true);
+                }else if(name!=P.Name){
+                    P.Name=name;S.Dirty=true;Remember();RefreshTitle();
+                }
+            }catch(Exception ex){Notice(L.SavePlanFailed,ex.Message);}
         };
         value.KeyDown+=(s,e)=>{if(e.Key==Key.Enter && !e.IsRepeat){e.Handled=true;confirm();}};
-        Dialog(copy?L.SaveNew:rename?L.RenameSave:L.SaveWorkflow,V(label,MarginOf(value,0,8,0,11),hint),473,
-            Cancel(),ButtonText(L.Save,confirm,"save","main"));FocusText(value);
+        Dialog(copy?L.CopyWorkflow:L.Rename,V(label,MarginOf(value,0,8,0,0),MarginOf(hint,0,10,0,0)),473,
+            Cancel(),ButtonText(L.Confirm,confirm,null,"main"));FocusText(value);
     }
     void FlowOptions(){
-        var rename=ButtonText(L.RenameSave,()=>SavePlan(false,null,true),"edit","flat");
-        rename.IsEnabled=P.Id!="";
+        var rename=ButtonText(L.Rename,()=>NamePlan(false),"edit","flat");
+        var copy=ButtonText(L.CopyWorkflow,()=>NamePlan(true),"copy","flat");copy.IsEnabled=P.Id!="" && !S.Locked;
         var import=ButtonText(L.Import,()=>ImportPlan(null),"download","flat");import.IsEnabled=!S.Locked;
-        PopupMenu(saveAs,new[]{ButtonText(L.SaveAs,()=>SavePlan(true),"copy","flat"),rename,null,import,ButtonText(L.Export,ExportPlan,"upload","flat")},198);
+        PopupMenu(flowMenu,new[]{rename,copy,null,import,ButtonText(L.Export,ExportPlan,"upload","flat")},198);
     }
     static string SafeFileName(string name){
         return new string(name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c).ToArray()).TrimEnd(' ','.');
@@ -68,28 +76,22 @@ namespace ChipFlow {
         catch(Exception ex){Notice(L.ExportFailed,ex.Message);}
         finally{importing=false;RefreshAll();}
     }
-    void ImportPlan(string path){
-        if(S.Locked || importing)return;
+    async void ImportPlan(string path){
+        if(!CanSwitch())return;
         if(path==null){
             var dlg=new OpenFileDialog{Title=L.OpenPackage,Filter=L.PackageFilter,CheckFileExists=true};
             if(dlg.ShowDialog(this)!=true)return;
             path=dlg.FileName;
         }
-        Protect(async ()=>{
-            importing=true;RefreshAll();
-            try{
-                var plan=await Task.Run(()=>store.Import(path));
-                int broken;var names=store.All(out broken).Select(r=>r.Plan.Name).ToList();
-                string original=plan.Name.Substring(0,Math.Min(plan.Name.Length,50));int number=1;
-                while(names.Contains(plan.Name,StringComparer.OrdinalIgnoreCase))plan.Name=original+" ("+(number++)+")";
-                ChangePlan(plan,true);
-                Log(L.PackageLoaded);
-            }catch(Exception ex){Notice(L.ImportFailed,ex.Message);}
-            finally{importing=false;RefreshAll();}
-        });
+        importing=true;RefreshAll();
+        try{
+            var plan=await Task.Run(()=>store.Import(path));
+            ChangePlan(plan,true);
+        }catch(Exception ex){Notice(L.ImportFailed,ex.Message);}
+        finally{importing=false;RefreshAll();}
     }
     void LibraryDialog(){
-        if(importing || S.Locked)return;
+        if(!CanSwitch())return;
         int broken;var records=store.All(out broken);
         var search=Input("",60);var hint=T(L.WorkflowQuery,13,Muted);hint.IsHitTestVisible=false;hint.Margin=M(13);
         var bar=G();At(bar,search);At(bar,hint);
@@ -105,10 +107,12 @@ namespace ChipFlow {
             if(list.SelectedIndex<0)return;
             var record=found[list.SelectedIndex];
             HideDialog();
-            Protect(()=>{
-                try{var p=Disk.Read<Plan>(store.FlowPath(record.Plan.Id));p.Check(false);ChangePlan(p,false);}
-                catch(Exception ex){Notice(L.OpenFailed,ex.Message);}
-            });
+            try{
+                var p=Disk.Read<Plan>(store.FlowPath(record.Plan.Id));
+                p.Check(false);
+                if(p.Id!=record.Plan.Id)throw new InvalidDataException(L.BadId);
+                ChangePlan(p);
+            }catch(Exception ex){Notice(L.OpenFailed,ex.Message);}
         };
         open=ButtonText(L.Open,choose,"folder","main");
         del=ButtonText(L.Delete,()=>{
@@ -116,8 +120,7 @@ namespace ChipFlow {
             var item=found[list.SelectedIndex];
             Ask(L.DeleteWorkflow,"“"+item.Plan.Name+L.DeletePrompt,L.ConfirmDelete,()=>{
                 try{
-                    File.Delete(store.FlowPath(item.Plan.Id));
-                    if(item.Plan.Id==P.Id){P.Id="";S.Dirty=true;Remember();RefreshTitle();}
+                    S=store.Remove(S,item.Plan.Id);RefreshAll();
                     Log(L.Removed+item.Plan.Name);LibraryDialog();
                 }catch(Exception ex){Notice(L.DeleteFailed,ex.Message);}
             });

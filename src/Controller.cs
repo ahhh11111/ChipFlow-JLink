@@ -35,8 +35,14 @@ namespace ChipFlow {
         try{store.Log(entry);}catch(Exception){latest.Text=L.LogWriteFailure+text;}
     }
     bool Remember(bool notify=true){
-        try{Disk.Save(store.SessionPath,S);return true;}
-        catch(Exception ex){if(notify)Log(L.SessionNotSaved+ex.Message);return false;}
+        try{store.Persist(S);return true;}
+        catch(Exception ex){
+            if(notify){
+                Log((S.Dirty?L.SavePlanFailed+" · ":L.SessionNotSaved)+ex.Message);
+                if(S.Dirty)Notice(L.SavePlanFailed,ex.Message);
+            }
+            return false;
+        }
     }
     void SavePreferences(){
         try{Disk.Save(store.PrefsPath,pref);}catch(Exception ex){Log(L.PreferencesNotSaved+ex.Message);}
@@ -48,9 +54,7 @@ namespace ChipFlow {
     void RefreshTitle(){
         flowTitle.Text=String.IsNullOrWhiteSpace(P.Name)?L.NewWorkflow:P.Name;
         flowName.ToolTip=flowTitle.Text+L.SwitchTooltip;
-        flowBadge=S.Dirty?TagText(L.Unsaved,Orange,"#FFF1D9"):P.Id==""?TagText(L.Draft,Sub,"#E6ECF0"):TagText(L.Saved,Teal,"#DDF4ED");
-        nameHost.Child=flowBadge;
-        save.IsEnabled=saveAs.IsEnabled=!Frozen;
+        flowMenu.IsEnabled=!Frozen;
         openFlow.IsEnabled=newFlow.IsEnabled=flowName.IsEnabled=!S.Locked && !importing;
     }
     void RefreshAll(){
@@ -125,23 +129,24 @@ namespace ChipFlow {
             if(!address.IsKeyboardFocused){
                 address.Text=isBin?db.Address(P,f):f==null?L.BinOnlyNotice:L.AddressFromFile;
             }
-            addrHint.Text=isBin?(f.Address==""?L.AddressAutomatic:L.AddressManual):"";
-            resetAddress.Visibility=isBin?On:Off;resetAddress.IsEnabled=isBin && !Frozen && f.Address!="";
-            AddressColor();
+            UpdateAddress();
             SwitchFace(runSwitch,P.Run);
         }finally{painting=was;}
     }
-    void AddressColor(){
+    void UpdateAddress(){
         var f=S.Picked;
-        bool warning=f!=null && f.Binary && db.Issue(P,f)!="" && P.Device(f)!="";
+        bool isBin=f!=null && f.Binary;
+        addrHint.Text=isBin?(f.Address==""?L.AddressAutomatic:L.AddressManual):"";
+        resetAddress.Visibility=isBin?On:Off;resetAddress.IsEnabled=isBin && !Frozen && f.Address!="";
+        bool warning=isBin && db.Issue(P,f)!="" && P.Device(f)!="";
         address.BorderBrush=B(warning?Red:"#D8E1E7");
         address.ToolTip=warning?db.Issue(P,f):L.BinAddressHint;
     }
     void ShowPorts(){
-        PopupMenu(port,Plan.Ports.Select(v=>ButtonText(v,()=>{P.Port=v;Changed();},P.Port==v?"check":null,"flat")),port.ActualWidth);
+        PopupMenu(port,Plan.Ports.Select(v=>ButtonText(v,()=>{if(P.Port!=v){P.Port=v;Changed();}},P.Port==v?"check":null,"flat")),port.ActualWidth);
     }
     void ShowSpeeds(){
-        ChooseList(L.ChooseSpeed,Plan.Speeds.Select(n=>n+" kHz").ToArray(),Array.IndexOf(Plan.Speeds,P.Speed),i=>{P.Speed=Plan.Speeds[i];Changed();});
+        ChooseList(L.ChooseSpeed,Plan.Speeds.Select(n=>n+" kHz").ToArray(),Array.IndexOf(Plan.Speeds,P.Speed),i=>{if(P.Speed!=Plan.Speeds[i]){P.Speed=Plan.Speeds[i];Changed();}});
     }
     void DeviceDialog(){
         if(!device.IsEnabled || nativeOpen || Frozen || reading)return;
@@ -278,7 +283,6 @@ namespace ChipFlow {
         if(Keyboard.Modifiers!=ModifierKeys.Control || importing || nativeOpen)return;
         if(e.Key==Key.L){LogDialog();e.Handled=true;return;}
         if(Frozen)return;
-        if(e.Key==Key.S){e.Handled=true;SavePlan(false);return;}
         if(S.Locked)return;
         if(e.Key==Key.N){e.Handled=true;NewPlan();}
         if(e.Key==Key.I){e.Handled=true;ChooseFiles(null);}

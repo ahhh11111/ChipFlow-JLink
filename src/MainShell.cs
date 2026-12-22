@@ -16,8 +16,8 @@ using System.Windows.Automation;
 
 [assembly: AssemblyTitle(ChipFlow.L.ProgramDescription)]
 [assembly: AssemblyProduct(ChipFlow.L.Product)]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyFileVersion("1.1.1.0")]
 namespace ChipFlow {
  public partial class MainShell : Art {
     readonly Store store;
@@ -32,10 +32,9 @@ namespace ChipFlow {
     Grid root,screen,cover,stage;
     Border backdrop,windowOutline;
     Button chinese,english;
-    Button probe,sound,settings,enlarge,save,flowName,saveAs,openFlow,newFlow;
+    Button probe,sound,settings,enlarge,flowName,flowMenu,openFlow,newFlow;
     TextBlock flowTitle,deviceStatus,latest;
     Ellipse deviceLight;
-    Border flowBadge;
     Button global,individual,device,quick,port,speed,runSwitch,go,endRound;
     Grid config,footer;
     TextBox address;
@@ -43,7 +42,6 @@ namespace ChipFlow {
     Border stateIcon,barValue;
     Grid progressBar;
     Button resetAddress;
-    Border nameHost;
     readonly DispatcherTimer clock=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(300)};
     bool started;
 
@@ -83,8 +81,16 @@ namespace ChipFlow {
         if(pref.Recent==null)pref.Recent=new System.Collections.Generic.List<string>();
         try{
             if(File.Exists(store.SessionPath))S=Disk.Read<Session>(store.SessionPath);
-            S.Check();store.Collect(S);
+            S.Check();
         }catch(Exception ex){S=new Session();openWarning=L.SessionWarning+ex.Message;}
+        if(S.Dirty){
+            try{store.Persist(S);}
+            catch(Exception ex){openWarning=L.SavePlanFailed+"\n"+ex.Message;}
+        }
+        if(openWarning==""){
+            try{store.Collect(S);}
+            catch(IOException){}catch(UnauthorizedAccessException){}
+        }
         Title=L.WindowTitle;FontFamily=NormalFont;FontSize=14;Foreground=B(Ink);
         Background=B("#F3F6F8");WindowStartupLocation=WindowStartupLocation.CenterScreen;
         Rect work=SystemParameters.WorkArea;
@@ -187,15 +193,13 @@ namespace ChipFlow {
         foreach(var b in header.Children.OfType<Button>())WindowChrome.SetIsHitTestVisibleInChrome(b,true);
     }
     void BuildFlowBar(){
-        var row=At(screen,G("a,a,*,a,a,a,a"),0,1);row.Margin=M(26);
+        var row=At(screen,G("a,*,a,a,a"),0,1);row.Margin=M(26);
         flowTitle=T("",21,Ink,true);flowTitle.MaxWidth=320;
         flowName=At(row,Btn(H(flowTitle,MarginOf(I("chev",17,Sub,2.1),10,3,2,0)),LibraryDialog,L.SwitchFlow,Clear,null,42));
         flowName.Padding=M(0);flowName.HorizontalAlignment=LeftSide;
-        nameHost=At(row,Box(null,Clear,0),1);nameHost.Margin=M(12);
-        openFlow=At(row,ButtonText(L.Library,LibraryDialog,"folder","flat"),3);openFlow.ToolTip=L.LibraryHint;
-        newFlow=At(row,ButtonText(L.New,NewPlan,"add","outline"),4);newFlow.Margin=M(8);newFlow.ToolTip=L.NewHint;
-        save=At(row,ButtonText(L.SaveWorkflow,()=>SavePlan(false),"save"),5);save.ToolTip=L.SaveHint;
-        saveAs=At(row,IconButton("more",L.WorkflowActions,FlowOptions,34,18),6);saveAs.Margin=new Thickness(6,0,-5,0);
+        openFlow=At(row,ButtonText(L.Library,LibraryDialog,"folder","flat"),2);openFlow.ToolTip=L.LibraryHint;
+        newFlow=At(row,ButtonText(L.New,NewPlan,"add","outline"),3);newFlow.Margin=M(8);newFlow.ToolTip=L.NewHint;
+        flowMenu=At(row,IconButton("more",L.WorkflowActions,FlowOptions,34,18),4);flowMenu.Margin=new Thickness(0,0,-5,0);
     }
     void BuildSettings(Grid parent){
         config=G("*","36,12,38,*,21,6,41,*,21,6,40,*,21,6,40,*,1,46");
@@ -228,7 +232,7 @@ namespace ChipFlow {
         AutomationProperties.SetName(address,L.BinAddress);
         address.TextChanged+=(s,e)=>{
             if(painting || !address.IsEnabled || S.Picked==null)return;
-            S.Picked.Address=address.Text.Trim();Changed(false);AddressColor();UpdateStatus();UpdateRow(S.Selected);
+            S.Picked.Address=address.Text.Trim();Changed(false);UpdateAddress();UpdateStatus();UpdateRow(S.Selected);
         };
         address.LostKeyboardFocus+=(s,e)=>{if(!painting)UpdateConfig();};
         address.KeyDown+=(s,e)=>{if(e.Key==Key.Enter){e.Handled=true;Keyboard.ClearFocus();UpdateConfig();}};

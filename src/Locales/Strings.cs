@@ -31,11 +31,9 @@ namespace ChipFlow {
         public static string LogWriteFailure {get; private set;}
         public static string SessionNotSaved {get; private set;}
         public static string PreferencesNotSaved {get; private set;}
+        public static string DefaultWorkflow {get; private set;}
         public static string NewWorkflow {get; private set;}
         public static string SwitchTooltip {get; private set;}
-        public static string Unsaved {get; private set;}
-        public static string Draft {get; private set;}
-        public static string Saved {get; private set;}
         public static string MuteHint {get; private set;}
         public static string UnmuteHint {get; private set;}
         public static string DeviceTotal {get; private set;}
@@ -217,32 +215,22 @@ namespace ChipFlow {
         public static string ChangedDigest {get; private set;}
 
         // Workflow library
-        public static string KeepChanges {get; private set;}
-        public static string UnsavedPrompt {get; private set;}
-        public static string Discard {get; private set;}
-        public static string SaveContinue {get; private set;}
         public static string WorkflowCreated {get; private set;}
         public static string WorkflowOpened {get; private set;}
-        public static string WorkflowSaved {get; private set;}
         public static string SavePlanFailed {get; private set;}
         public static string CopySuffix {get; private set;}
-        public static string StorageHint {get; private set;}
         public static string WorkflowName {get; private set;}
         public static string NameLength {get; private set;}
         public static string DuplicateName {get; private set;}
-        public static string SaveNew {get; private set;}
-        public static string RenameSave {get; private set;}
-        public static string SaveWorkflow {get; private set;}
-        public static string Save {get; private set;}
+        public static string CopyWorkflow {get; private set;}
+        public static string Rename {get; private set;}
         public static string Import {get; private set;}
-        public static string SaveAs {get; private set;}
         public static string Export {get; private set;}
         public static string ExportWithFiles {get; private set;}
         public static string PackageFilter {get; private set;}
         public static string Exported {get; private set;}
         public static string ExportFailed {get; private set;}
         public static string OpenPackage {get; private set;}
-        public static string PackageLoaded {get; private set;}
         public static string ImportFailed {get; private set;}
         public static string WorkflowQuery {get; private set;}
         public static string WorkflowCount {get; private set;}
@@ -282,7 +270,6 @@ namespace ChipFlow {
         public static string LibraryHint {get; private set;}
         public static string New {get; private set;}
         public static string NewHint {get; private set;}
-        public static string SaveHint {get; private set;}
         public static string WorkflowActions {get; private set;}
         public static string FlashSettings {get; private set;}
         public static string SharedHint {get; private set;}
@@ -324,7 +311,7 @@ namespace ChipFlow {
         public static string AddFailed {get; private set;}
         public static string ConfirmClear {get; private set;}
         public static string ClearPrompt {get; private set;}
-        public static string SavedUnaffected {get; private set;}
+        public static string ClearDetail {get; private set;}
         public static string ClearAll {get; private set;}
         public static string Up {get; private set;}
         public static string Down {get; private set;}
@@ -352,11 +339,9 @@ namespace ChipFlow {
             LogWriteFailure=Text("日志无法写入磁盘 · ", "Could not write the log · ");
             SessionNotSaved=Text("工作区未保存 · ", "Workspace not saved · ");
             PreferencesNotSaved=Text("设置未保存 · ", "Settings not saved · ");
+            DefaultWorkflow=Text("新流程", "New workflow");
             NewWorkflow=Text("未命名流程", "Untitled workflow");
             SwitchTooltip=Text("  ·  切换流程", "  ·  Switch workflow");
-            Unsaved=Text("未保存", "Unsaved");
-            Draft=Text("草稿", "Draft");
-            Saved=Text("已保存", "Saved");
             MuteHint=Text("提示音已开启 · 点击静音", "Sound on · Click to mute");
             UnmuteHint=Text("提示音已关闭 · 点击开启", "Muted · Click to enable sound");
             DeviceTotal=Text(" 个型号及别名   ·   ", " devices and aliases   ·   ");
@@ -395,7 +380,7 @@ namespace ChipFlow {
             SwapOnSuccess=Text("烧录完成后手动换片。", "Swap chips after each successful write.");
             StartFlash=Text("开始烧录", "Start flashing");
             Importing=Text("正在导入固件", "Loading files");
-            CopyingFiles=Text("正在保存本地副本并计算文件指纹…", "Saving local copies and checking file fingerprints…");
+            CopyingFiles=Text("正在复制固件并计算文件指纹…", "Copying firmware and checking file fingerprints…");
             BatchComplete=Text("全部烧录完成", "Batch complete");
             BatchFinished=Text("本轮 ", "Chips completed · ");
             RemoveLastChip=Text(" 片均已完成，可以取下最后一片。", ". You can remove the last chip.");
@@ -538,38 +523,28 @@ namespace ChipFlow {
             ChangedDigest=Text("固件指纹不符，写入已取消。", "Firmware fingerprint mismatch. Write canceled.");
 
             // Workflow library
-            KeepChanges=Text("保留当前修改？", "Save your changes?");
-            UnsavedPrompt=Text("”还有未保存的修改。切换流程前可以先保存，方便下次继续使用。", "” has unsaved changes. Save before switching workflows to keep them.");
-            Discard=Text("放弃修改", "Discard");
-            SaveContinue=Text("保存并继续", "Save and continue");
             WorkflowCreated=Text("新流程已创建。", "New workflow created.");
             WorkflowOpened=Text("已打开流程 · ", "Workflow opened · ");
-            WorkflowSaved=Text("流程已保存 · ", "Workflow saved · ");
             SavePlanFailed=Text("无法保存流程", "Could not save workflow");
-            CopySuffix=Text(" 副本", " II");
-            StorageHint=Text("固件副本、顺序、型号和接口配置会一起保存在本机。", "Files, order, devices and connection settings are saved locally.");
+            CopySuffix=Text(" 副本", " copy");
             WorkflowName=Text("流程名称", "Workflow name");
             NameLength=Text("请填写 1 到 60 个字符的流程名称。", "Enter a name between 1 and 60 characters.");
             DuplicateName=Text("已有同名流程，请换一个名称。", "A workflow with that name exists. Choose another name.");
-            SaveNew=Text("另存为新流程", "Save a copy");
-            RenameSave=Text("重命名并保存", "Rename and save");
-            SaveWorkflow=Text("保存流程", "Save workflow");
-            Save=Text("保存", "Save");
+            CopyWorkflow=Text("复制流程", "Duplicate workflow");
+            Rename=Text("重命名", "Rename");
             Import=Text("导入流程包", "Import package");
-            SaveAs=Text("另存为", "Save as");
             Export=Text("导出流程包", "Export package");
             ExportWithFiles=Text("导出包含固件的流程包", "Export workflow with firmware");
             PackageFilter=Text("芯序流程包|*.xflow", "ChipFlow workflow|*.xflow");
             Exported=Text("已导出流程包 · ", "Package exported · ");
             ExportFailed=Text("导出失败", "Export failed");
             OpenPackage=Text("打开芯序流程包", "Open ChipFlow workflow");
-            PackageLoaded=Text("流程包已载入 · 保存到流程库后即可长期复用。", "Package loaded. Save it to keep it in the library.");
             ImportFailed=Text("导入失败", "Import failed");
             WorkflowQuery=Text("查找流程名称或芯片型号", "Search by workflow name or chip model");
-            WorkflowCount=Text("已保存 {0} 个流程", "Saved workflows · {0}");
+            WorkflowCount=Text("共 {0} 个流程", "Workflows · {0}");
             UnreadableCount=Text("   ·   有 {0} 个流程文件无法读取", "   ·   Unreadable files · {0}");
-            LibraryEmpty=Text("还没有保存的流程", "No saved workflows");
-            LibraryEmptyHint=Text("保存当前流程后，就能在这里快速切换。", "Save the current workflow to access it here.");
+            LibraryEmpty=Text("还没有流程", "No workflows yet");
+            LibraryEmptyHint=Text("添加固件或导入流程包，就能在这里切换流程。", "Add firmware or import a package to see a workflow here.");
             OpenFailed=Text("打开流程失败", "Could not open workflow");
             Open=Text("打开流程", "Open");
             Delete=Text("删除", "Delete");
@@ -589,7 +564,7 @@ namespace ChipFlow {
             OperationFailed=Text("芯序 · 操作未完成", "ChipFlow · Operation failed");
             StartupFailed=Text("芯序 · 启动失败", "ChipFlow · Startup failed");
             DefaultSettings=Text("设置读取失败，已使用默认值。", "Could not load settings. Defaults are in use.");
-            SessionWarning=Text("上次工作区无法恢复。已保存的流程可从流程库打开。\n", "Cannot restore the last workspace. Open a saved workflow from the library.\n");
+            SessionWarning=Text("上次工作区无法恢复。可从流程库重新打开流程。\n", "Cannot restore the last workspace. Reopen a workflow from the library.\n");
             WindowTitle=Text("芯序  ·  J-Link 顺序烧录", "ChipFlow  ·  J-Link sequential programmer");
             WaitToClose=Text("正在处理，请等待当前任务结束后再关闭。", "A task is running. Wait for it to finish before closing.");
             QuitUnsaved=Text("工作区未能保存。仍要退出吗？", "Could not save the workspace. Exit anyway?");
@@ -600,10 +575,9 @@ namespace ChipFlow {
             Minimize=Text("最小化", "Minimize");
             Maximize=Text("最大化或还原", "Maximize or restore");
             SwitchFlow=Text("切换流程", "Switch workflow");
-            LibraryHint=Text("打开、导入或管理已保存的流程   Ctrl+O", "Open, import or manage workflows   Ctrl+O");
+            LibraryHint=Text("打开、导入或管理流程   Ctrl+O", "Open, import or manage workflows   Ctrl+O");
             New=Text("新建", "New");
             NewHint=Text("新建流程   Ctrl+N", "New workflow   Ctrl+N");
-            SaveHint=Text("保存流程及所有固件   Ctrl+S", "Save workflow and all firmware   Ctrl+S");
             WorkflowActions=Text("更多流程操作", "Workflow actions");
             FlashSettings=Text("烧录配置", "Flash settings");
             SharedHint=Text("每片使用同一型号", "Use one model for the whole batch");
@@ -644,8 +618,8 @@ namespace ChipFlow {
             AddedHint=Text(" 个固件，按队列顺序逐片烧录。", ". Chips will be flashed in queue order.");
             AddFailed=Text("添加失败", "Could not add firmware");
             ConfirmClear=Text("清空固件队列？", "Clear the firmware queue?");
-            ClearPrompt=Text("将从当前工作区移除 ", "Files to remove from the workspace · ");
-            SavedUnaffected=Text(" 个固件。已保存的流程在再次保存前不受影响。", ". Saved workflows are unchanged until you save again.");
+            ClearPrompt=Text("将从当前流程移除 ", "Files to remove from this workflow · ");
+            ClearDetail=Text(" 个固件。流程名称和配置会保留。", ". The name and settings will stay in place.");
             ClearAll=Text("清空队列", "Clear queue");
             Up=Text("上移", "Move up");
             Down=Text("下移", "Move down");

@@ -55,6 +55,10 @@ namespace ChipFlow {
     public enum Phase { Idle, Writing, Swap, Failed, Completed }
     public sealed class Session {
         public Plan Plan=new Plan();
+        // v1.1.0 and earlier kept edits separate from the library until a manual save.
+        [XmlElement("Dirty"), System.ComponentModel.DefaultValue(false)]
+        public bool LegacyEdit;
+        [XmlElement("PendingEdit"), System.ComponentModel.DefaultValue(false)]
         public bool Dirty;
         // Read v1.0.0 sessions without carrying simulated progress into a real batch.
         [XmlElement("Practice"), System.ComponentModel.DefaultValue(false)]
@@ -68,6 +72,13 @@ namespace ChipFlow {
         [XmlIgnore] public Firmware Picked {get{return Selected>=0 && Selected<Plan.Items.Count ? Plan.Items[Selected] : null;}}
         public void Check(){
             Plan.Check(true);
+            if(LegacyEdit){
+                // Preserve the last explicitly named version and keep the newer edits as a copy.
+                var defaults=new Plan();
+                LegacyEdit=false;Plan.Id="";
+                Dirty=Plan.Name!="" || Plan.Items.Count!=0 || Plan.Chip!="" || Plan.Separate!=defaults.Separate ||
+                    Plan.Speed!=defaults.Speed || Plan.Port!=defaults.Port || Plan.Run!=defaults.Run;
+            }
             if(LegacyPreview){
                 LegacyPreview=false;
                 State=Phase.Idle;
@@ -167,6 +178,48 @@ namespace ChipFlow {
             return Path.Combine(Images,f.Hash+".image");
         }
         public void Save(Plan plan){plan.Check(false); Disk.Save(FlowPath(plan.Id),plan);}
+        static string ShortName(string name,int limit){
+            if(name.Length<=limit)return name;
+            if(Char.IsHighSurrogate(name[limit-1]))limit--;
+            return name.Substring(0,limit).TrimEnd();
+        }
+        public string UniqueName(string proposed,string suffix=""){
+            int broken;
+            var used=new HashSet<string>(All(out broken).Select(r=>r.Plan.Name),StringComparer.OrdinalIgnoreCase);
+            string stem=proposed.Trim();
+            if(stem=="")stem=L.DefaultWorkflow;
+            for(int number=1;;number++){
+                string ending=suffix+(number==1?"":" ("+number+")");
+                string name=ShortName(stem,60-ending.Length)+ending;
+                if(!used.Contains(name))return name;
+            }
+        }
+        public void Identify(Plan plan){
+            if(plan.Id!="")return;
+            string name=plan.Name;
+            if(name=="" && plan.Items.Count>0)name=Path.GetFileNameWithoutExtension(plan.Items[0].Name);
+            plan.Name=UniqueName(name);
+            plan.Id=Guid.NewGuid().ToString("N");
+        }
+        public void Persist(Session session){
+            if(session.Dirty)Identify(session.Plan);
+            // Write the pending edit first. After a crash, replay it to the same ID.
+            // The next progress checkpoint or clean exit clears the marker on disk.
+            Disk.Save(SessionPath,session);
+            if(!session.Dirty)return;
+            Save(session.Plan);
+            session.Dirty=false;
+        }
+        public Session Remove(Session session,string id){
+            string file=FlowPath(id);
+            if(session.Plan.Id!=id){File.Delete(file);return session;}
+            // Detach the active workflow before removing it so restart cannot recreate it.
+            var blank=new Session();
+            Persist(blank);
+            try{File.Delete(file);}
+            catch{Persist(session);throw;}
+            return blank;
+        }
         public List<Record> All(out int broken){
             broken=0;
             var list=new List<Record>();

@@ -6,7 +6,7 @@
 
 Use 64-bit Windows 10 or 11 with .NET Framework 4.8. Install the [SEGGER J-Link software and driver package](https://www.segger.com/downloads/jlink/). Extract the release ZIP and open **ChipFlow.exe**. On first launch the interface is in Simplified Chinese. Click **EN** in the top-right corner to switch to English immediately. Select **中文** to switch back. ChipFlow remembers your choice on this PC.
 
-Switching languages preserves the queue, unsaved edits, selection and swap progress. Filenames, workflow names and historical logs keep their original text. Language controls are disabled during file transfers and programming.
+Switching languages preserves the queue, selection and swap progress. Filenames, workflow names and historical logs keep their original text. Language controls are disabled during file transfers and programming.
 
 A probe name in the header means the probe was found on USB. Check target power and wiring separately. Click the probe name to rescan. If several probes are connected, choose the correct serial number in **Settings**.
 
@@ -49,14 +49,16 @@ Connect the first chip following your fixture procedure. Click **Start flashing*
 
 Preview sounds in Settings or mute them using the speaker button. Follow the on-screen status. The shared model locks after the first successful write. To change queue order, use **End batch** while waiting or after a failure. Firmware copies and logs are retained.
 
-## Save, transfer and resume
+## Reuse, transfer and resume
 
-**Save workflow** keeps firmware copies, order, models, BIN address settings, interface, speed and run options. ChipFlow copies files when you add them. Moving or rebuilding an original file leaves the saved copy unchanged. Choose **Replace file**, recheck settings and save to use a new firmware revision.
+A new workflow appears in the **Library** when you add firmware or change a setting. It takes the first filename without its extension, or the name “New workflow” if you start with settings. ChipFlow adds a number when a name is taken. Choose **… → Rename** to change the name.
+
+Changes to the queue, models, BIN addresses, interface, speed and run options update the current workflow immediately. To keep the original, choose **… → Duplicate workflow** before editing. ChipFlow keeps a local copy of each file. Moving or rebuilding the original leaves that copy unchanged. Choose **Replace file** to use a new revision, then check the settings.
 
 ![Find a workflow by name or model in the library.](images/flows.en.png)
 
-- **Library** supports search, opening and deletion. The top menu lets you save a copy or rename a workflow. Reopening a saved workflow prepares the first row.
-- **Export package** writes settings and firmware into an `.xflow` file. Import it on the other PC, then save it to the library. Keep packages containing private firmware out of public issues.
+- Use the **Library** to find, open or delete workflows. Reopening a workflow prepares the first row. Deleting the active workflow clears the workspace.
+- **Export package** writes settings and firmware into an `.xflow` file. Import it on the other PC to add it to the library. Keep packages containing private firmware out of public issues.
 - Restarting the app restores the workspace and progress and waits for input. If the previous write was interrupted, inspect the chip before proceeding.
 - Local files are under `%LOCALAPPDATA%\XinXu\ChipFlow`. Limits are 1,000 rows per workflow, 512 MB per file and 4 GB of unique firmware data per package.
 
@@ -71,4 +73,4 @@ Preview sounds in Settings or mute them using the speaker button. Follow the on-
 
 Programming uses [SEGGER Commander’s LoadFile command](https://kb.segger.com/J-Link_Commander#LoadFile) and its default verification. ChipFlow does not issue a separate full-chip erase. Validate a test board first if bootloader, calibration or other data must be preserved. The catalog, probe enumeration and simulated write path have been tested. Physical target flashing remains unverified.
 
-Shortcuts include `Ctrl+I` to add files, `Ctrl+S` to save, `Ctrl+O` for the library, `Ctrl+N` for a new workflow and `Ctrl+L` for the log. With the queue focused, use `Alt+↑/↓` to reorder and `Delete` to remove a row.
+Shortcuts include `Ctrl+I` to add files, `Ctrl+O` for the library, `Ctrl+N` for a new workflow and `Ctrl+L` for the log. With the queue focused, use `Alt+↑/↓` to reorder and `Delete` to remove a row.

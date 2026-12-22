@@ -15,7 +15,7 @@ One executable includes both languages. It opens in Simplified Chinese on first 
 1. On 64-bit Windows 10 or 11, install the [SEGGER J-Link software package](https://www.segger.com/downloads/jlink/) and make sure .NET Framework 4.8 is available. Extract the ZIP and open **ChipFlow.exe**.
 2. Drop firmware files into the queue and arrange them in the order you will swap chips. **One row represents one chip.** To repeat an image, choose **Copy to next chip** in the row menu.
 3. Choose **One model** or **Per chip**. Click a model field for SEGGER’s native device selector or use **Quick search** to search the installed catalog. Check the interface, speed and BIN start address.
-4. Click **Save workflow**. Check the first model and filename in the status panel.
+4. Check the first model and filename in the status panel.
 5. Connect the first chip, click **Start flashing** and confirm. After each successful write, swap chips according to your fixture procedures, then click **Chip swapped · Go**.
 
 > [!IMPORTANT]
@@ -27,7 +27,7 @@ One executable includes both languages. It opens in Simplified Chinese on first 
 | --- | --- |
 | Run another batch of identical boards | Choose one model. The shared model locks after the first successful write. Start a new batch when the queue finishes. |
 | Assemble a product with several different MCUs | Assign models per row and set each BIN address separately. Switching modes preserves individual model selections. |
-| Reopen a workflow or transfer it to another PC | The library stores firmware copies and settings. Export an `.xflow` package, then import and save it on the other PC. |
+| Reopen a workflow or transfer it to another PC | Edits update the current workflow in the library. To keep the original, choose **… → Duplicate workflow** first. Export an `.xflow` package, then import it on the other PC. |
 | Recover from a failed or interrupted write | ChipFlow preserves the current row and completed count. Inspect the chip before retrying. Restarting never triggers a write. |
 
 Supported formats include HEX, BIN, ELF and S-Record over SWD or JTAG. The suggested BIN address comes from the first flash region in the installed catalog. Check your actual link address, especially with bootloaders or partitions.

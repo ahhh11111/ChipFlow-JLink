@@ -60,9 +60,9 @@ namespace ChipFlow {
         await Task.Delay(120);
     }
     void Press(Button b){if(!b.IsEnabled)throw new Exception("disabled button");b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}
-    Button LastAction(){
+    Button LastAction(int index=-1){
         var frame=(Border)cover.Children[0];var col=(Grid)frame.Child;
-        var actions=(StackPanel)col.Children[col.Children.Count-1];return (Button)actions.Children[actions.Children.Count-1];
+        var actions=(StackPanel)col.Children[col.Children.Count-1];return (Button)actions.Children[index<0?actions.Children.Count-1:index];
     }
     async void TestWindow(object sender,EventArgs e){
         ContentRendered-=TestWindow;
@@ -80,11 +80,17 @@ namespace ChipFlow {
             Require(System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(english) && System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(chinese),"language buttons in draggable caption");
             pref.Sound=false;RefreshAll();
             Require(!go.IsEnabled && P.Items.Count==0,"empty-state guard");
+            int broken;
+            Press(newFlow);Press(newFlow);
+            Require(P.Id=="" && store.All(out broken).Count==0 && cover.Visibility==Off,"blank workflows leave no library entries");
             pref.Sound=true;RefreshAll();Snap("empty");
             var paths=new[]{"Motor_Control_v2.3.hex","Sensor_Node_01.bin","Display_Driver.elf","Gateway_BLE_v1.2.hex","Relay_Board_02.bin","Power_Control.hex"}.Select(n=>Path.Combine(store.Root,n)).ToArray();
             foreach(var file in paths)File.WriteAllBytes(file,new byte[48310]);
             AddFiles(paths,null);await WaitUntil(()=>!importing);
             Require(P.Items.Count==6 && S.Selected==0,"bulk add");
+            string originalId=P.Id;
+            Require(Plan.CorrectId(originalId) && P.Name=="Motor_Control_v2.3" && !S.Dirty && cover.Visibility==Off,"first firmware names workflow without a dialog");
+            Require(store.All(out broken).Single().Plan.Items.Count==6,"batch immediately in library");
             Assign("STM32F103C8");Require(P.Device(P.Items[2])=="STM32F103C8","shared model");
             Press(individual);
             string[] chips={"STM32F407VG","STM32F103C8","STM32F407ZG","nRF52832_xxAA","GD32F103C8","STM32F103C8"};
@@ -95,6 +101,13 @@ namespace ChipFlow {
             Press(global);Press(individual);Require(P.Device(P.Items[1])==chips[1],"assigned models retained");
             queue.SelectedIndex=1;Require(address.IsEnabled && address.Text=="0x08000000","auto BIN address");
             Move(1,4);Move(4,1);Require(P.Items[1].Name=="Sensor_Node_01.bin","reorder");
+            var beforeEdit=latest.Text;
+            address.Text="0x08000100";
+            var stored=Disk.Read<Plan>(store.FlowPath(originalId));
+            Require(stored.Separate && stored.Items[1].Address=="0x08000100" && stored.Items[1].Chip==chips[1],"BIN edits, order and model persisted in place");
+            Require(beforeEdit==latest.Text && cover.Visibility==Off && flowTitle.Text==P.Name,"no save message on edit");
+            Press(resetAddress);
+            Require(store.All(out broken).Single().Plan.Items[1].Address=="","address reset updates same entry");
             var originalSession=S;
             var originalTarget=S.Picked;
             var originalWindow=new System.Windows.Interop.WindowInteropHelper(this).Handle;
@@ -102,20 +115,24 @@ namespace ChipFlow {
             Press(L.English?chinese:english);
             await Task.Delay(80);
             Require(L.Language!=initialLanguage && Title!=originalTitle && Title==L.WindowTitle && Filter==L.FileFilter,"change language in place");
-            Require(new System.Windows.Interop.WindowInteropHelper(this).Handle==originalWindow && S==originalSession && S.Dirty && S.Picked==originalTarget && queue.SelectedIndex==1 && address.Text=="0x08000000","draft, selection and BIN address preserved");
+            Require(new System.Windows.Interop.WindowInteropHelper(this).Handle==originalWindow && S==originalSession && !S.Dirty && S.Picked==originalTarget && queue.SelectedIndex==1 && address.Text=="0x08000000","workflow, selection and BIN address preserved");
             Require(Disk.Read<Preferences>(store.PrefsPath).Language==L.Language,"language preference persisted");
             Press(L.English?chinese:english);
-            Require(L.Language==initialLanguage && Title==originalTitle && S.Dirty,"return to original language");
-            SavePlan(false);
+            Require(L.Language==initialLanguage && Title==originalTitle && !S.Dirty,"return to original language");
+            NamePlan(false);
             await Task.Delay(90);
             var name=FindChild<TextBox>(cover);name.Text=ExampleName;Press(LastAction());
-            Require(!S.Dirty && Plan.CorrectId(P.Id),"save named flow");
+            Require(!S.Dirty && P.Id==originalId && store.All(out broken).Single().Plan.Name==ExampleName,"rename in place");
             await Task.Delay(150);Snap("ready");
             QuickDialog();await Task.Delay(100);FindChild<TextBox>(cover).Text="STM32F103C8";await Task.Delay(90);Snap("models");HideDialog();
-            SavePlan(true);await Task.Delay(90);FindChild<TextBox>(cover).Text=BackupName;Press(LastAction());
+            NamePlan(true);await Task.Delay(90);FindChild<TextBox>(cover).Text=ExampleName;Press(LastAction());
+            Require(cover.Visibility==On && store.All(out broken).Count==1,"prevent duplicate name");
+            FindChild<TextBox>(cover).Text=BackupName;Press(LastAction());
+            Require(P.Id!=originalId && P.Name==BackupName,"duplicate gets its own identity");
             LibraryDialog();await Task.Delay(100);Snap("flows");
             var libraryList=FindChild<ListBox>(cover);Require(libraryList.Items.Count==2,"saved projects in library");libraryList.SelectedIndex=1;Press(LastAction());
-            Require(P.Name==ExampleName,"switch saved flow");
+            Require(P.Name==ExampleName && P.Id==originalId && cover.Visibility==Off,"switch without prompts");
+            var lockedTime=File.GetLastWriteTimeUtc(store.FlowPath(originalId));
             SettingsDialog();await Task.Delay(100);Snap("settings");HideDialog();
             Require(db.Path==testTool && S.State==Phase.Idle,"isolated test probe, no automatic write");
             Press(go);
@@ -135,6 +152,7 @@ namespace ChipFlow {
             Require(S.State==Phase.Swap && S.Index==2,"manual continue");
             LogDialog();await Task.Delay(100);Snap("logs");HideDialog();
             EndRound();Press(LastAction());Require(S.State==Phase.Idle && S.Index==0,"end round reset");
+            Require(File.GetLastWriteTimeUtc(store.FlowPath(originalId))==lockedTime,"swap and reset checkpoints leave workflow timestamps intact");
             pref.Sound=true;
             S.Start();S.Finish(true,"");RefreshAll();await Task.Delay(100);Snap("swap");
             Width=MinWidth;Height=MinHeight;await Task.Delay(200);Snap("small");
@@ -149,7 +167,26 @@ namespace ChipFlow {
                 using(var player=new System.Media.SoundPlayer(wave)){player.Load();Require(player.IsLoadCompleted,"load PCM sound "+k);}
             }
             Require(Tones.Wave(0).Length>1000 && Tones.Wave(1).Length!=Tones.Wave(2).Length,"three PCM sounds");
-            S.Reset();RefreshAll();rc=0;Console.WriteLine("SUCCESS. No target operation.");
+            S.Reset();RefreshAll();
+            string package=Path.Combine(store.Root,"copy.xflow");
+            store.Export(P,package);
+            ImportPlan(package);await WaitUntil(()=>!importing);
+            string imported=P.Id;
+            Require(P.Name==ExampleName+" (2)" && imported!=originalId && store.All(out broken).Count==3,"import creates uniquely named workflow immediately");
+            RemoveAt(0);Press(runSwitch);
+            Require(!Disk.Read<Plan>(store.FlowPath(imported)).Run && Disk.Read<Plan>(store.FlowPath(originalId)).Items.Count==6,"editing imported workflow leaves original intact");
+            ClearQueue();Press(LastAction());
+            Require(Disk.Read<Plan>(store.FlowPath(imported)).Items.Count==0 && P.Id==imported,"clearing queue retains workflow identity");
+            LibraryDialog();Press(LastAction(0));Press(LastAction());
+            Require(P.Id=="" && !S.Dirty && !File.Exists(store.FlowPath(imported)) && store.All(out broken).Count==2,"delete active workflow clears selection");
+            HideDialog();Remember();
+            var restart=Disk.Read<Session>(store.SessionPath);restart.Check();
+            Require(restart.Plan.Id=="" && !restart.Dirty && !File.Exists(store.FlowPath(imported)),"deleted workflow stays deleted across restart");
+            Assign("STM32F103C8");string settingsId=P.Id;
+            Require(Plan.CorrectId(settingsId) && Disk.Read<Plan>(store.FlowPath(settingsId)).Chip=="STM32F103C8","configuration first is retained");
+            Press(newFlow);
+            Require(P.Id=="" && cover.Visibility==Off && store.All(out broken).Count==3,"new workflow without save prompt");
+            rc=0;Console.WriteLine("SUCCESS. No target operation.");
         }catch(Exception ex){Console.Error.WriteLine(ex);}
         finally{Application.Current.Shutdown();}
     }
