@@ -132,8 +132,9 @@ namespace ChipFlow {
             device.ToolTip=String.IsNullOrEmpty(name)?L.NativePickerHint:name+L.PickAgain;
             device.IsEnabled=!Frozen && !reading && (!P.Separate || f!=null) && (!S.Locked || P.Separate || S.Done==0);
             quick.IsEnabled=device.IsEnabled;
-            port.Content=Field(P.Port);speed.Content=Field(P.Speed.ToString());
+            port.Content=Field(P.Port);
             port.IsEnabled=speed.IsEnabled=runSwitch.IsEnabled=!Frozen;
+            UpdateSpeed();
             var isBin=f!=null && f.Binary;
             address.IsEnabled=isBin && !Frozen;
             addressLabel.Text=isBin?L.BinAddress:L.Address;
@@ -158,6 +159,23 @@ namespace ChipFlow {
     }
     void ShowPorts(){
         PopupMenu(port,Plan.Ports.Select(v=>ButtonText(v,()=>{if(P.Port!=v){P.Port=v;Changed();}},P.Port==v?"check":null,"flat")),port.ActualWidth);
+    }
+    void UpdateSpeed(){
+        int rate=AttemptSpeed;
+        bool reduced=rate<P.Speed;
+        string text=rate.ToString();
+        if(reduced){
+            var field=G("*,a");
+            At(field,T(text,14,Teal,true));
+            At(field,I("down",16,Teal,2),1);
+            speed.Content=field;
+        }else speed.Content=Field(text);
+        speed.Background=B(reduced?Foam:White);
+        speed.BorderBrush=B(reduced?Green:"#D8E1E7");
+        // The live clock must remain readable even while edits are locked.
+        speed.Opacity=Frozen && !reduced?0.82:1.0;
+        speed.ToolTip=reduced?String.Format(L.ReducedSpeed,P.Speed,rate):L.LinkSpeed;
+        AutomationProperties.SetName(speed,L.Speed+" · "+text);
     }
     void ShowSpeeds(){
         ChooseList(L.ChooseSpeed,Plan.Speeds.Select(n=>n+" kHz").ToArray(),Array.IndexOf(Plan.Speeds,P.Speed),i=>{if(P.Speed!=Plan.Speeds[i]){P.Speed=Plan.Speeds[i];Changed();}});
@@ -308,6 +326,7 @@ namespace ChipFlow {
         Result result;
         var batch=S;
         var serial=probeNow.Serial;
+        var chipTimer=Stopwatch.StartNew();
         for(retryNumber=0;;){
             if(!Remember()){
                 S.Finish(false,L.CannotCheckpoint);retryNumber=0;RefreshAll();return;
@@ -315,7 +334,7 @@ namespace ChipFlow {
             var attempt=P;
             if(retryNumber>0){
                 attempt=P.Clone();
-                attempt.Speed=RetryPolicy.Speed(P,retryNumber);
+                attempt.Speed=AttemptSpeed;
             }
             Log(cycleTag+L.Flash+L.StartedChip+num+L.ChipSeparator+Describe(f),(P.Name==""?L.NewWorkflow:P.Name)+"  USB "+serial);
             elapsed.Restart();clock.Start();RefreshAll();
@@ -324,16 +343,26 @@ namespace ChipFlow {
             elapsed.Stop();clock.Stop();
             S.Finish(result.Ok,result.Message);
             Log(cycleTag+L.ChipPrefix+num+L.ChipSeparator+result.Message+"   ("+elapsed.Elapsed.TotalSeconds.ToString("0.0")+" s)",result.Raw);
+            // A retry is a preview until Commander confirms success. Persist the
+            // lower rate and the new cursor together, including on the final row.
+            int previousSpeed=P.Speed;
+            if(result.Ok && P.Port=="SWD" && attempt.Speed<previousSpeed){
+                P.Speed=attempt.Speed;
+                S.Dirty=true;
+            }
             checkpoint=Remember();
+            if(checkpoint && P.Speed!=previousSpeed)
+                Log(String.Format(L.SpeedRetained,previousSpeed,P.Speed));
             if(!checkpoint || result.Ok || !result.CanRetry || pauseAfterChip || closing || cover.Visibility==On)break;
             if(retryNumber>=RetryPolicy.Limit){Log(L.RetryLimit);break;}
             retryNumber++;
-            expectedMv=await WaitForRetry(result.SupplyMv,serial);
+            expectedMv=await WaitForRetry(result,serial);
             if(closing)return;
             if(!expectedMv.HasValue || pauseAfterChip || cover.Visibility==On || reading || nativeOpen || Frozen ||
                S!=batch || S.Current!=f || S.State!=Phase.Failed || S.Serial!=serial || db.Choose(PreferredSerial)!=probeNow)break;
             S.Start();
         }
+        if(retryNumber>0)Log(String.Format(L.TotalChipTime,chipTimer.Elapsed.TotalSeconds));
         retryNumber=0;
         if(!checkpoint){
             Log(L.SaveProgressFailed);

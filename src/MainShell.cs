@@ -16,8 +16,8 @@ using System.Windows.Automation;
 
 [assembly: AssemblyTitle(ChipFlow.L.ProgramDescription)]
 [assembly: AssemblyProduct(ChipFlow.L.Product)]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 namespace ChipFlow {
  public partial class MainShell : Art {
     readonly Store store;
@@ -232,6 +232,7 @@ namespace ChipFlow {
         var options=At(config,G("*,12,*"),0,10);
         port=At(options,Btn(null,ShowPorts,L.Interface,White,"#D8E1E7",40));
         speed=At(options,Btn(null,ShowSpeeds,L.LinkSpeed,White,"#D8E1E7",40),2);
+        ToolTipService.SetShowOnDisabled(speed,true);
         port.HorizontalContentAlignment=speed.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         var adrLabels=At(config,G("*,a"),0,12);
         addressLabel=At(adrLabels,T(L.Address,13,Sub,true));

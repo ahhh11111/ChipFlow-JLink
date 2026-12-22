@@ -267,7 +267,24 @@ class CoreTests {
             Check(failure(rejected).CanRetry && failure(rejected).Message==L.VerifyFailed,"explicit verification failure allows supervised retry");
             Check(!failure("Flash protected\n"+rejected).CanRetry && !failure(good.Replace("O.K.","")).CanRetry &&
                 !Commander.Interpret(new CmdResult{Output=connect,Exit=1,TimedOut=true}).CanRetry,"protected, ambiguous and timed out commands never retry");
-            Check(RetryPolicy.Speed(new Plan{Speed=500},2)==500 && RetryPolicy.Speed(new Plan{Speed=8000,Port="JTAG"},2)==8000,"retry never raises clock or changes JTAG speed");
+            var swdPlan=new Plan{Speed=4000};
+            Check(RetryPolicy.Speed(swdPlan,0)==4000 && RetryPolicy.Speed(swdPlan,1)==1000 && RetryPolicy.Speed(swdPlan,2)==500,
+                "4000 kHz skips the failed speed on its very first retry");
+            Check(RetryPolicy.Speed(new Plan{Speed=8000},1)==4000 && RetryPolicy.Speed(new Plan{Speed=8000},2)==1000,
+                "higher SWD clocks use both fallback tiers");
+            Check(Plan.Speeds.All(start=>{
+                var probe=new Plan{Speed=start};
+                for(int attempt=1;attempt<=RetryPolicy.Limit;attempt++){
+                    int prior=RetryPolicy.Speed(probe,attempt-1),next=RetryPolicy.Speed(probe,attempt);
+                    if(!Plan.Speeds.Contains(next) || (prior>100?next>=prior:next!=100))return false;
+                }
+                return probe.Speed==start;
+            }),"all SWD clocks drop strictly to a supported speed until the minimum, without mutating the plan");
+            Check(Plan.Speeds.All(start=>RetryPolicy.Speed(new Plan{Speed=start,Port="JTAG"},2)==start),"all JTAG speeds unchanged by retries");
+            Check(failure(connect).BeforeDownload && !failure(rejected).BeforeDownload &&
+                RetryPolicy.DelaySeconds(1,true)==1 && RetryPolicy.DelaySeconds(2,true)==2 &&
+                RetryPolicy.DelaySeconds(1,false)==2 && RetryPolicy.DelaySeconds(2,false)==3,
+                "shorter countdown only for a proven pre-download connection failure");
             Check(!Commander.Interpret(new CmdResult{Output=good,Exit=-1}).Ok,"nonzero exit overrides receipt");
             Check(!Commander.Interpret(new CmdResult{Output=good.Replace("O.K.","")}).Ok,"missing receipt");
             Check(!Commander.Interpret(new CmdResult{Output=good.Replace("O.K.","Error: verification failed\nO.K.")}).Ok,"verify error overrides receipt");

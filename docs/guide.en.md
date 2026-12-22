@@ -58,11 +58,13 @@ Each cycle starts at the chosen row and skips earlier rows. The status panel sho
 
 ## Automatic retries
 
-If connection fails before downloading or Commander reports an explicit programming or verification failure, ChipFlow retries the same chip up to twice. The delays are about 2 and 3 seconds. Keep the chip connected during the countdown. Click **Stop retries** or open the log to cancel a pending retry.
+ChipFlow retries the same chip up to twice. Connection failures before download use delays of about 1 and 2 seconds. Explicit programming or verification failures use delays of about 2 and 3 seconds. ChipFlow checks the probe and waits for stable power. Keep the chip connected during the countdown. Click **Stop retries** or open the log to cancel a pending retry.
 
-![The countdown shows the chip, retry number and temporary speed.](images/retry.en.png)
+![The speed field highlights the next retry clock. The status panel shows the chip and countdown.](images/retry.en.png)
 
-- SWD retries cap the speed at 4000 kHz and then 1000 kHz. A lower speed stays unchanged. JTAG keeps its speed. The next chip uses the original workflow settings.
+- **Watch the speed field.** Each SWD retry selects the next lower value from 4000, 1000, 500, 200 and 100 kHz. The minimum is 100 kHz. A failed 4000 kHz connection goes straight to 1000 kHz and then to 500 kHz if needed. JTAG keeps its speed.
+- **Only a successful retry changes the workflow.** Subsequent chips, cycles and future runs of this workflow use the successful clock. Other workflows stay unchanged. Cancelling or exhausting retries restores the original setting. Pause detection to choose another speed manually.
+- **Check the time per chip.** After a retry the log shows each attempt and the total time including retry delays. Time spent swapping chips is excluded.
 - The batch stops after both retries fail, or if power changes, the probe disappears, the command times out, protection is reported or the result is uncertain. Check the chip and log before clicking **Retry chip**. Closing the app cancels a pending countdown.
 - Only a complete success receipt advances the queue. If all reported banks say `Contents already match`, the log records the skipped write and the chip counts once. Probe cache compatibility warnings stay in the log.
 
@@ -120,6 +122,7 @@ Changes to the queue, models, BIN addresses, interface, speed and run options up
 | Missing SEGGER tools | Select `JLink.exe` in Settings. Keep the full installation together, including its matching `JLink_x64.dll` and GUI tools. |
 | Still asked to remove the previous chip | Check VTref below the queue. If the new chip is in place, pause, verify the chip and use **Chip swapped · Flash now**. Use manual mode if VTref never drops. |
 | Connection failed | Check target power, VTref, wiring, chip model, interface, probe serial number and speed. Close other debuggers using the probe. |
+| Slow cycle | Check each attempt’s clock and duration in the log. If higher rates repeatedly fail to connect, see [SEGGER troubleshooting](https://kb.segger.com/J-Link_Troubleshooting) for interface and signal checks. The speed field shows the interface clock in kHz. |
 | Write unconfirmed | Open **Flash log**. Check the Commander exit status and full output, then inspect the chip before retrying. The default timeout is 180 seconds and can be adjusted in Settings. A timeout stops Commander and may leave the chip partially written. |
 | Sharing logs | **Open log folder** shows daily logs. Remove serial numbers, filenames, local paths and sensitive firmware details before reporting an issue. |
 

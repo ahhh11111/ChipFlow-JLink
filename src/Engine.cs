@@ -94,15 +94,27 @@ namespace ChipFlow {
 
     public class CmdResult {public int Exit;public string Output="";public bool TimedOut;}
     public class Result {
-        public bool Ok, CanRetry;
+        public bool Ok, CanRetry, BeforeDownload;
         public int SupplyMv;
         public string Message="",Raw="",Serial="";
     }
     public static class RetryPolicy {
         public const int Limit=2;
+        // Skip every step at or above the speed that just failed. In particular,
+        // a 4000 kHz connection failure should go straight to 1000 kHz.
+        static readonly int[] SwdFallback={4000,1000,500,200,100};
         public static int Speed(Plan plan,int retry){
-            if(plan.Port!="SWD" || retry==0)return plan.Speed;
-            return Math.Min(plan.Speed,retry==1?4000:1000);
+            int speed=plan.Speed;
+            if(plan.Port!="SWD" || retry<=0)return speed;
+            foreach(int candidate in SwdFallback){
+                if(candidate>=speed)continue;
+                speed=candidate;
+                if(--retry==0)break;
+            }
+            return speed;
+        }
+        public static int DelaySeconds(int retry,bool beforeDownload){
+            return beforeDownload?retry:retry+1;
         }
     }
 
@@ -220,10 +232,10 @@ namespace ChipFlow {
                 result.Message=low?L.LowVoltage:verify?L.VerifyFailed:link?L.LinkFailed:L.CommanderError;
                 // Never repeat an interrupted command, a protected operation, or a
                 // successful LoadFile whose post-reset or exit status is uncertain.
-                bool beforeLoad=link && !Regex.IsMatch(output,@"(?i)\b(?:LoadFile|Downloading file|Flash download|program & verify)\b");
+                result.BeforeDownload=link && !Regex.IsMatch(output,@"(?i)\b(?:LoadFile|Downloading file|Flash download|program & verify)\b");
                 bool rejected=download.Success && !ok && Regex.IsMatch(load,@"(?i)\b(?:verification failed|verify failed|programming failed|failed to verify)\b");
                 bool unsafeState=Regex.IsMatch(output,@"(?i)\b(?:protected|protection|locked|unlock|secured|denied|timed out|timeout|connection lost|erase failed|invalid address|out of range)\b");
-                result.CanRetry=r.Exit!=0 && !low && !unsafeState && (beforeLoad || rejected) &&
+                result.CanRetry=r.Exit!=0 && !low && !unsafeState && (result.BeforeDownload || rejected) &&
                     Regex.IsMatch(output,@"(?im)^Script processing completed\b");
                 return result;
             }

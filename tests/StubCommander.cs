@@ -28,6 +28,7 @@ class StubCommander {
         if(lines.Length!=6 || lines[0]!="r" || lines[1]!="h" || lines[3]!="r" || lines[5]!="Exit" ||
             !command.Contains("-NoGui 1 -ExitOnError 1") || !command.Contains("-USB 123456789 -Device "))return 12;
         bool ui=(command.Contains("-If SWD -Speed 4000 -AutoConnect 1") ||
+            command.Contains("-If SWD -Speed 500 -AutoConnect 1") ||
             command.Contains("-If SWD -Speed 1000 -AutoConnect 1") ||
             command.Contains("-If SWD -Speed 8000 -AutoConnect 1")) && lines[4]=="g";
         if(ui){
@@ -57,6 +58,13 @@ class StubCommander {
             if(line.StartsWith("LoadFile")){
                 Console.WriteLine("Downloading file ["+image+"]...");
                 if(!bin && !ui){Console.Error.WriteLine("Error: verification failed");return 1;}
+                string verifyOnce=Path.Combine(root,"fail-verify");
+                if(File.Exists(verifyOnce)){
+                    File.Delete(verifyOnce);
+                    Console.WriteLine("Error: verification failed");
+                    Console.WriteLine("Script processing completed.");
+                    return 1;
+                }
                 if(File.Exists(Path.Combine(root,"uncertain")))return 1;
                 if(File.Exists(Path.Combine(root,"unchanged"))){
                     Console.WriteLine("J-Link: Flash download: Bank 0 skipped. Contents already match");

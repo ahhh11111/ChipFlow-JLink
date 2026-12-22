@@ -20,7 +20,7 @@ Install the [J-Link software package](https://www.segger.com/downloads/jlink/) b
 ~~~
 
 - Core tests read the installed catalog and enumerate USB probes. A test double exercises the program arguments, staged firmware, failures and recovery. No programming commands are sent to target hardware.
-- The UI suite runs twice with the same executable, testing the Chinese default and a saved English preference. It checks window edges, model field borders at 100% to 200% scale, direct starts, finite and continuous runs, swaps between cycles, retry speed and cancellation, language switching, workflow persistence, duplication, import, deletion, custom starting rows, automatic and manual swaps, pause, resume and errors. A test double handles writes. Screenshots are under `bin\screenshots` by language.
+- The UI suite runs twice with the same executable, testing the Chinese default and a saved English preference. It checks window edges, model field borders at 100% to 200% scale, direct starts, finite and continuous runs, swaps between cycles, live retry speed, clock persistence on success and rollback on cancellation, language switching, workflow persistence, duplication, import, deletion, custom starting rows, automatic and manual swaps, pause, resume and errors. A test double handles writes. Screenshots are under `bin\screenshots` by language.
 - The last command opens the native SEGGER dialog separately. Select a model or cancel and inspect the result in the console.
 
 ## Source map

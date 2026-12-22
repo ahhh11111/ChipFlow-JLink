@@ -37,6 +37,9 @@ namespace ChipFlow {
         public static string AlreadyMatches {get; private set;}
         public static string RetryEta {get; private set;}
         public static string RetryCount {get; private set;}
+        public static string ReducedSpeed {get; private set;}
+        public static string SpeedRetained {get; private set;}
+        public static string TotalChipTime {get; private set;}
         public static string RetryLink {get; private set;}
         public static string RetryWrite {get; private set;}
         public static string CancelRetry {get; private set;}
@@ -387,6 +390,9 @@ namespace ChipFlow {
             UnlimitedProgress=Text("第 {0} 轮 · 无限循环", "Cycle {0} · Continuous");
             AlreadyMatches=Text("内容已一致，跳过写入", "Contents already match. Write skipped.");
             RetryEta=Text("{0} 秒后重试 · 第 {1:00} 片", "Retry in {0}s · Chip {1:00}");
+            ReducedSpeed=Text("SWD 从 {0} 降至 {1} kHz。重试成功后，本流程会沿用这个速度。", "SWD reduced from {0} to {1} kHz. A successful retry keeps this speed for the workflow.");
+            SpeedRetained=Text("SWD 已从 {0} 降至 {1} kHz，后续沿用此速度。", "SWD reduced from {0} to {1} kHz. This workflow will keep the new speed.");
+            TotalChipTime=Text("本片总耗时 {0:0.0} 秒，含重试等待。", "Total for this chip including retry delays · {0:0.0} s");
             RetryCount=Text("自动重试 {0}/{1} · {2} kHz", "Auto-retry {0}/{1} · {2} kHz");
             RetryLink=Text("连接失败", "Connection failed");
             RetryWrite=Text("写入未通过校验", "Write failed");
@@ -546,7 +552,7 @@ namespace ChipFlow {
             CloseDialog=Text("关闭弹窗", "Close dialog");
             Cancel=Text("取消", "Cancel");
             GotIt=Text("知道了", "OK");
-            LinkSpeed=Text("接口速度", "Interface");
+            LinkSpeed=Text("接口速度", "Interface speed");
             UsbProbe=Text("USB 探针", "USB probe");
             Confirm=Text("确定", "OK");
             MissingCatalog=Text("未读取到 J-Link 型号库", "Device catalog unavailable");
