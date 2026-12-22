@@ -137,7 +137,7 @@ namespace ChipFlow {
                 var row=G("43,*,116");row.Height=69;row.Margin=M(13);
                 var ic=At(row,Box(I("flow",20,Teal),Foam,9));ic.Width=34;ic.Height=34;ic.HorizontalAlignment=LeftSide;
                 var title=T(p.Name,15,Ink,true);title.ToolTip=p.Name;
-                string description=L.ChipCount(p.Items.Count)+"  ·  "+(p.Separate?L.IndividualModels:L.SingleModel)+(models==""?"":"  ·  "+models);
+                string description=L.ChipCount(p.Items.Count)+(p.Cycles>1?String.Format(L.RepeatInfo,p.Cycles):"")+"  ·  "+(p.Separate?L.IndividualModels:L.SingleModel)+(models==""?"":"  ·  "+models);
                 var desc=T(description,12.5,Muted);desc.ToolTip=description;
                 At(row,MarginOf(V(title,MarginOf(desc,0,4,0,0)),0,0,8,0),1);
                 var when=At(row,T(rec.Time.ToString("yyyy-MM-dd HH:mm"),12,Muted),2);when.HorizontalAlignment=RightSide;

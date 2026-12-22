@@ -28,6 +28,15 @@ namespace ChipFlow {
 
 
         // Swap detection and batch position
+        public static string Cycles {get; private set;}
+        public static string CycleHint {get; private set;}
+        public static string FewerCycles {get; private set;}
+        public static string MoreCycles {get; private set;}
+        public static string CycleDisplay {get; private set;}
+        public static string ConfirmChip {get; private set;}
+        public static string CycleSummary {get; private set;}
+        public static string CyclesFinished {get; private set;}
+        public static string RepeatInfo {get; private set;}
         public static string AutoSwap {get; private set;}
         public static string AutoHint {get; private set;}
         public static string AutoNotice {get; private set;}
@@ -371,15 +380,24 @@ namespace ChipFlow {
             messages.Clear();
 
             // Swap detection and batch position
+            Cycles=Text("循环次数", "Cycles");
+            CycleHint=Text("每轮从起点烧到队尾，支持 1 到 9999 轮。进入下一轮前也要换片。", "Run from the starting row to the end 1–9999 times. Swap chips between all writes.");
+            FewerCycles=Text("减少一轮", "One fewer cycle");
+            MoreCycles=Text("增加一轮", "One more cycle");
+            CycleDisplay=Text("第 {0} / {1} 轮", "Cycle {0} / {1}");
+            CycleSummary=Text("队列 {0}   ×   {1} 轮   ·   共 {2} 片", "Queue {0}   ×   {1} cycles   ·   {2} chips in total");
+            ConfirmChip=Text("确认烧录第 {0:00} 片", "Flash chip {0:00}");
+            CyclesFinished=Text("共完成 {0} 轮，已烧录 {1} 片。可取下最后一片。", "Completed {0} cycles and flashed {1} chips. Remove the last chip.");
+            RepeatInfo=Text(" × {0} 轮", " × {0} cycles");
             AutoSwap=Text("换片后自动烧录", "Auto-flash after swap");
             AutoHint=Text("监测目标板 VTref。稳定断电后再次稳定上电，自动烧录下一片。", "Watch target VTref. Stable power loss followed by stable power starts the next chip.");
             AutoNotice=Text("之后按顺序自动烧录。请等提示再换片。VTref 断电再上电会触发下一片，同一芯片重新上电也可能被覆盖。", "Subsequent chips flash in order. Wait for the swap prompt. Cycling target power triggers the next write, even on the same chip.");
             ResumeHint=Text("还没换片，请选“继续检测”，再断电换片。若已换好并核对型号和固件，点“已换片，烧录”立即写入。", "Choose “Watch for swap” before disconnecting the old chip. If the new chip is already in place, check the model and file, then choose “Flash now”.");
-            StartAtNotice=Text("从第 {0:00} 片重新计数。本轮跳过前 {1} 片，按顺序烧录剩余 {2} 片。", "Start at chip {0:00}. Skip the first {1} and flash the remaining {2} in order.");
+            StartAtNotice=Text("从第 {0:00} 片重新计数。本批跳过前 {1} 片，按顺序烧录剩余 {2} 片。", "Start at chip {0:00}. Skip the first {1} and flash the remaining {2} in order.");
             StartHere=Text("从这片开始", "Start here");
             StartSelected=Text("从第 {0:00} 片开始", "Start at chip {0:00}");
             Skipped=Text("已跳过", "Skipped");
-            PartialComplete=Text("本轮烧录完成", "Batch complete");
+            PartialComplete=Text("本批烧录完成", "Batch complete");
             PartialCount=Text("已烧录 {0} 片   ·   跳过前 {1} 片", "Flashed {0}   ·   Skipped {1}");
             PauseWatch=Text("暂停自动烧录", "Pause auto-flash");
             PauseAfter=Text("本片后暂停", "Pause after chip");
@@ -452,9 +470,9 @@ namespace ChipFlow {
             Importing=Text("正在导入固件", "Loading files");
             CopyingFiles=Text("正在复制固件并计算文件指纹…", "Copying firmware and checking file fingerprints…");
             BatchComplete=Text("全部烧录完成", "Batch complete");
-            BatchFinished=Text("本轮 ", "Chips completed · ");
+            BatchFinished=Text("本批 ", "Chips completed · ");
             RemoveLastChip=Text(" 片均已完成，可以取下最后一片。", ". You can remove the last chip.");
-            AnotherBatch=Text("再来一轮", "New batch");
+            AnotherBatch=Text("再来一批", "New batch");
             ChipNumber=Text("第 {0:00} 片", "Chip {0:00}");
             Flashing=Text("正在烧录", "Flashing");
             KeepConnected=Text("请勿拔插   ·   ", "Keep connected   ·   ");
@@ -479,14 +497,14 @@ namespace ChipFlow {
             Flash=Text("烧录", "Flash");
             StartedChip=Text("开始 · 第 ", " started · Chip ");
             ChipSeparator=Text(" 片 · ", " · ");
-            SaveProgressFailed=Text("本轮进度无法保存，重新打开前请手动记录最后完成的片数。", "Progress could not be saved. Record the last completed chip before reopening the app.");
+            SaveProgressFailed=Text("本批进度无法保存，重新打开前请手动记录最后完成的片数。", "Progress could not be saved. Record the last completed chip before reopening the app.");
             ProgressErrorTitle=Text("进度保存失败", "Could not save progress");
             ProgressErrorDetail=Text("当前结果已显示在界面中，关闭前请记录完成片数。", "The latest result is on screen. Record the number completed before closing.");
-            EndBatchTitle=Text("结束本轮？", "End this batch?");
-            CompletedSoFar=Text("本轮已完成 ", "Completed · ");
+            EndBatchTitle=Text("结束本批？", "End this batch?");
+            CompletedSoFar=Text("本批已完成 ", "Completed · ");
             ResetWarning=Text(" 片。结束后会清零进度，固件和日志保留。", ". Ending the batch resets progress and keeps the firmware and logs.");
-            EndBatch=Text("结束本轮", "End batch");
-            BatchEnded=Text("已结束本轮，重新开始将从第一片执行。", "Batch ended. The next batch starts with the first chip.");
+            EndBatch=Text("结束本批", "End batch");
+            BatchEnded=Text("已结束本批，重新开始将从第一片执行。", "Batch ended. The next batch starts with the first chip.");
 
             // Storage
             InvalidPlan=Text("流程格式或参数无效，请检查流程文件。", "Invalid workflow format or settings. Check the workflow file.");
@@ -662,7 +680,7 @@ namespace ChipFlow {
             RunAfter=Text("烧录后运行", "Run after flashing");
             RunHint=Text("成功后复位并运行程序", "Reset the chip and run the program after a successful write");
             Done=Text("已完成", "Done");
-            EndHint=Text("停止本轮并返回队列编辑", "End this batch and return to the queue");
+            EndHint=Text("停止本批并返回队列编辑", "End this batch and return to the queue");
             LogHint=Text("查看本次运行日志   Ctrl+L", "Show session log   Ctrl+L");
 
             // Queue
@@ -695,7 +713,7 @@ namespace ChipFlow {
             Down=Text("下移", "Move down");
             Duplicate=Text("复制为下一片", "Copy to next chip");
             Remove=Text("移除固件", "Remove file");
-            OrderLocked=Text("本轮进行中，队列顺序已锁定", "Batch active · Queue order locked");
+            OrderLocked=Text("本批进行中，队列顺序已锁定", "Batch active · Queue order locked");
             OrderHint=Text("拖动行调整顺序   ·   每行对应一片单片机", "Drag to reorder   ·   One row per chip");
             NeedsAddress=Text("待填地址", "No address");
             Writing=Text("烧录中", "Writing");

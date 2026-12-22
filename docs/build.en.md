@@ -20,7 +20,7 @@ Install the [J-Link software package](https://www.segger.com/downloads/jlink/) b
 ~~~
 
 - Core tests read the installed catalog and enumerate USB probes. A test double exercises the program arguments, staged firmware, failures and recovery. No programming commands are sent to target hardware.
-- The UI suite runs twice with the same executable, testing the Chinese default and a saved English preference. It checks all four window edges, switching languages, workflow persistence, duplication, import, deletion, custom starting rows, automatic and manual swaps, pause, resume and errors. A test double handles writes. Screenshots are under `bin\screenshots` by language.
+- The UI suite runs twice with the same executable, testing the Chinese default and a saved English preference. It checks window edges, model field borders at 100% to 200% scale, cycle counts, swaps between cycles, language switching, workflow persistence, duplication, import, deletion, custom starting rows, automatic and manual swaps, pause, resume and errors. A test double handles writes. Screenshots are under `bin\screenshots` by language.
 - The last command opens the native SEGGER dialog separately. Select a model or cancel and inspect the result in the console.
 
 ## Source map
@@ -31,6 +31,7 @@ Install the [J-Link software package](https://www.segger.com/downloads/jlink/) b
 | `src/DevicePicker.cs` | Native device selection through the installed SEGGER DLL |
 | `src/Engine.cs` | Device catalog, USB probes, command files, process execution and result handling |
 | `src/SwapDetector.cs`, `src/AutoSwap.cs` | VTref sampling on the selected probe, debounce, power transitions and pause handling |
+| `src/Cycles.cs` | Cycle count entry, limits and workflow updates |
 | `src/Controller.cs` | Sequential writes, retries, status, progress and sounds |
 | `src/MainShell.cs`, `src/QueueView.cs`, `src/Flows.cs` | Main window, queue and workflow library |
 

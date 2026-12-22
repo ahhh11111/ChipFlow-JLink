@@ -38,6 +38,22 @@ The default interface is SWD at 4000 kHz. JTAG is also supported. **Run after fl
 - To start partway through, connect the intended chip, select its row and click **Start at chip N** below the queue. You can also choose **… → Start here** on a row. Selecting a row alone leaves the starting point unchanged.
 - Check the file, model, address, interface and probe. Click **Flash now** to start. Cancelling preserves existing progress. Keep power and connections stable during writes.
 
+## Cycles
+
+In **Flash settings**, enter a value under **Cycles** or use **− / +** or the up and down arrow keys. Values range from 1 to 9999. The default is 1, including for older workflows. Each workflow and its exported package retain the count.
+
+| Queue | Starting row | Cycles | Order | Total chips |
+| --- | --- | --- | --- | --- |
+| A, B, C | 1 | 2 | A → B → C → A → B → C | 6 |
+| A, B, C | 2 | 2 | B → C → B → C | 4 |
+| A | 1 | 3 | A → A → A | 3 |
+
+Each cycle starts at the chosen row and skips all earlier rows. Check the range, cycles and total in the confirmation dialog. During a batch, the count is locked. The status panel shows the current cycle and the number of chips programmed across all cycles. End the batch before changing the count.
+
+**Swap chips between cycles**, even for a single firmware file. In automatic mode, the app waits for a fresh power drop and stable return. In manual mode, it waits for **Chip swapped · Go**. Programming stops after the last cycle. A failed write stays on the same chip and cycle until it succeeds. Restarting restores the cycle and position and waits for your input.
+
+![Two cycles starting at row 05. After the first two chips, swap before returning to row 05.](images/cycles.en.png)
+
 ## Detect swaps
 
 **Auto-flash after swap** defaults to on. ChipFlow remembers the setting on this computer. Check the files and models for all remaining rows before starting. Live target voltage appears below the queue while waiting.
@@ -59,7 +75,7 @@ ChipFlow uses [ShowHWStatus](https://kb.segger.com/J-Link_Commander#ShowHWStatus
 
 - Use **Pause auto-flash** while waiting or **Pause after chip** during programming. Opening the log while monitoring also pauses detection.
 - Click **Resume auto-flash**. Choose **Watch for swap** before removing the old chip. If the next chip is already in place, check the details and choose **Flash now** to start it immediately. Subsequent swaps are automatic.
-- To change the starting point, pause and choose **… → Start here** on the intended row. Earlier rows are marked **Skipped**. Starting at chip five of six gives a final count of 2/2.
+- To change the starting point, pause and choose **… → Start here** on the intended row. Earlier rows are marked **Skipped**. For one cycle, starting at chip five of six gives a final count of 2/2.
 - After a failed or uncertain write, inspect the chip and log before retrying. Restarting the app restores progress and waits for input. To reorder the queue, use **End batch** while paused or after a failure. Firmware copies and logs are retained.
 
 ![Starting at chip 05 in a six-chip queue gives a final count of two flashed chips.](images/partial.en.png)
@@ -67,7 +83,7 @@ ChipFlow uses [ShowHWStatus](https://kb.segger.com/J-Link_Commander#ShowHWStatus
 | Sound | What to do |
 | --- | --- |
 | Two rising notes | The chip succeeded. Follow the on-screen prompt for removal, setup or pause. |
-| Four rising notes | The batch is complete. **New batch** resets progress and waits for you to start. |
+| Four rising notes | The batch is complete. **New batch** resets progress, keeps the cycle count and waits for you to start. |
 | Three descending notes | Programming or detection failed, or the result is unclear. Inspect the chip and log before continuing. |
 
 Preview sounds in Settings or mute them using the speaker button. Follow the on-screen status.

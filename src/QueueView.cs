@@ -223,7 +223,7 @@ namespace ChipFlow {
         var outer=(Grid)queue.Items[i];
         var f=P.Items[i];bool current=i==S.Index;
         string model=P.Device(f),addr=db.Address(P,f),issue=db.Issue(P,f);
-        string token=String.Join(":",f.Name,f.Hash,model,addr,issue,S.State.ToString(),S.Index.ToString(),S.First.ToString(),P.Separate.ToString(),Frozen.ToString(),i.ToString());
+        string token=String.Join(":",f.Name,f.Hash,model,addr,issue,S.State.ToString(),S.Index.ToString(),S.First.ToString(),S.Cycle.ToString(),P.Separate.ToString(),Frozen.ToString(),i.ToString());
         if((string)outer.Tag==token)return;
         outer.Tag=token;outer.Children.Clear();
         var row=At(outer,G("57,*,163,75,42"));row.Height=63;
@@ -240,7 +240,7 @@ namespace ChipFlow {
         At(modelField,I("chev",13,Muted),1);
         var pick=At(row,Btn(modelField,()=>{queue.SelectedIndex=i;DeviceDialog();},model==""?L.PickModel:model,Clear,null,34),2);
         pick.Margin=new Thickness(-5,0,11,0);pick.Padding=M(4);pick.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-        pick.IsEnabled=!Frozen && (!S.Locked || current && (P.Separate || S.Index==0));
+        pick.IsEnabled=!Frozen && (!S.Locked || current && (P.Separate || S.Done==0));
         Border status;
         if(i<S.First)status=TagText(L.Skipped,Muted,"#F1F3F5");
         else if(i<S.Index)status=TagText(L.Done,Teal,"#DBF5E9");

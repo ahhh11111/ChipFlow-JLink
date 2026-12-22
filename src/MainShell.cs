@@ -16,8 +16,8 @@ using System.Windows.Automation;
 
 [assembly: AssemblyTitle(ChipFlow.L.ProgramDescription)]
 [assembly: AssemblyProduct(ChipFlow.L.Product)]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 namespace ChipFlow {
  public partial class MainShell : Art {
     readonly Store store;
@@ -37,7 +37,9 @@ namespace ChipFlow {
     Ellipse deviceLight;
     Button global,individual,device,quick,port,speed,runSwitch,autoSwitch,go,endRound,pauseAfter;
     Grid config,footer;
-    TextBox address;
+    TextBox address,cycleInput;
+    TextBlock cycleProgress;
+    Button cycleMinus,cyclePlus;
     TextBlock modelLabel,addressLabel,addrHint,statusTitle,statusNote,progressNumber,progressTotal;
     Border stateIcon,barValue;
     Grid progressBar;
@@ -206,12 +208,15 @@ namespace ChipFlow {
         flowMenu=At(row,IconButton("more",L.WorkflowActions,FlowOptions,34,18),4);flowMenu.Margin=new Thickness(0,0,-5,0);
     }
     void BuildSettings(Grid parent){
-        config=G("*","34,8,36,*,21,5,40,*,21,5,40,*,21,5,40,*,1,37,37");
+        // Auto rows follow the actual control heights, including rounded borders at fractional DPI.
+        config=G("*","34,8,a,*,a,5,a,*,21,5,a,*,21,5,a,*,1,37,37");
         foreach(int i in new[]{3,7,11}){config.RowDefinitions[i].MinHeight=6;config.RowDefinitions[i].MaxHeight=29;}
         config.RowDefinitions[15].MinHeight=6;
         config.Margin=new Thickness(21,13,21,7);
         At(parent,Card(config),2);
-        At(config,H(MarginOf(I("config",19,Teal,1.9),0,0,9,0),T(L.FlashSettings,16,Ink,true)));
+        var heading=At(config,G("*,a"));
+        At(heading,H(MarginOf(I("config",19,Teal,1.9),0,0,9,0),T(L.FlashSettings,16,Ink,true)));
+        At(heading,CyclePicker(),1);
         var modes=G("*,*");
         global=At(modes,Btn(null,()=>Mode(false),L.SharedHint,Clear,null,32));
         individual=At(modes,Btn(null,()=>Mode(true),L.SeparateHint,Clear,null,32),1);
@@ -219,7 +224,7 @@ namespace ChipFlow {
         var modelHead=At(config,G("*,a"),0,4);
         modelLabel=At(modelHead,T(L.ChipModel,13,Sub,true));
         quick=At(modelHead,Btn(H(I("search",13,Teal),MarginOf(T(L.QuickSearch,12,Teal),4,0,0,0)),QuickDialog,L.RecentHint,Clear,null,22),1);quick.Padding=M(0);
-        device=At(config,Btn(null,DeviceDialog,L.ChooseModel,White,"#D8E1E7",41),0,6);
+        device=At(config,Btn(null,DeviceDialog,L.ChooseModel,White,"#D8E1E7",40),0,6);
         device.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         var labels=At(config,G("*,12,*"),0,8);
         At(labels,T(L.Interface,13,Sub,true));
@@ -252,7 +257,7 @@ namespace ChipFlow {
         autoSwitch=At(auto,Btn(null,ToggleAuto,L.AutoHint),1);
     }
     void BuildStatus(){
-        stage=G("68,*,126,a,a");
+        stage=G("68,*,a,a,a");
         stage.Margin=M(24);
         var area=G();
         var pattern=At(area,StatusPattern());pattern.HorizontalAlignment=RightSide;pattern.Margin=new Thickness(0,0,125,0);
@@ -262,11 +267,12 @@ namespace ChipFlow {
         stateIcon=At(stage,Box(null,"#224858",28));stateIcon.Width=56;stateIcon.Height=56;stateIcon.HorizontalAlignment=LeftSide;
         statusTitle=T("",21,White,true);statusNote=T("",13,"#BDCED8");statusNote.Margin=new Thickness(0,6,0,0);
         At(stage,MarginOf(V(statusTitle,statusNote),5,0,22,0),1);
-        var count=G("*","a,8,4");count.VerticalAlignment=Centered;
+        var count=G("*","a,a,8,4");count.VerticalAlignment=Centered;count.MinWidth=106;
+        cycleProgress=At(count,T("",12,"#8EE2D1",true));cycleProgress.Margin=new Thickness(0,0,0,2);
         progressNumber=T("0",21,White,true);progressTotal=T("/ 0",14,"#BDD1DA",true);
-        At(count,H(T(L.Done,12,"#C0D2DB"),MarginOf(progressNumber,9,0,6,2),progressTotal));
+        At(count,H(T(L.Done,12,"#C0D2DB"),MarginOf(progressNumber,9,0,6,2),progressTotal),0,1);
         progressBar=G();barValue=At(progressBar,Box(null,"#53E1C6",2));barValue.HorizontalAlignment=LeftSide;barValue.Width=0;
-        At(count,Box(progressBar,"#395563",2),0,2);
+        At(count,Box(progressBar,"#395563",2),0,3);
         progressBar.SizeChanged+=(s,e)=>UpdateMeter();
         At(stage,MarginOf(count,0,0,20,0),2);
         endRound=At(stage,Btn(T(L.EndBatch,13,"#DAE7ED",true),EndRound,L.EndHint,Clear,"#5B7381",46),3);

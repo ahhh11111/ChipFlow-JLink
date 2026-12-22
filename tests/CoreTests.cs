@@ -15,6 +15,62 @@ class CoreTests {
     static void Throws(Action a,string label){
         try{a();}catch(Exception){Check(true,label);return;}Check(false,label);
     }
+    static void CycleChecks(Plan original,Store store){
+        var plan=original.Clone();
+        var legacy=new Session{Plan=plan};
+        using(var bytes=new MemoryStream()){
+            Disk.Write(bytes,legacy);
+            string xml=Encoding.UTF8.GetString(bytes.ToArray()).Replace("<Cycles>1</Cycles>","").Replace("<Cycle>1</Cycle>","");
+            using(var input=new MemoryStream(Encoding.UTF8.GetBytes(xml)))legacy=Disk.Read<Session>(input);
+        }
+        legacy.Check();
+        Check(legacy.Cycle==1 && legacy.Plan.Cycles==1 && legacy.Total==2,"existing workflows and sessions default to one cycle");
+        plan.Cycles=0;Throws(()=>plan.Check(false),"zero cycles rejected");
+        plan.Cycles=Plan.MaxCycles+1;Throws(()=>plan.Check(false),"cycle limit enforced on imported workflows");
+        plan.Cycles=Plan.MaxCycles;plan.Check(false);
+        var many=new Session{Plan=plan};
+        Check(many.Total==2*Plan.MaxCycles && many.Done==0,"cycle count does not duplicate firmware rows");
+        plan.Cycles=3;
+        var batch=new Session{Plan=plan};
+        bool ordered=true;
+        for(int k=0;k<6;k++){
+            batch.Check();
+            ordered&=batch.Current==plan.Items[k%2] && batch.Cycle==1+k/2 && batch.Done==k && batch.HasNext==(k!=5);
+            batch.Start();
+            if(k==2){
+                batch.Finish(false,"failure");batch.Check();
+                Check(batch.Index==0 && batch.Cycle==2 && batch.Done==2 && batch.State==Phase.Failed,"failure does not advance the cycle or chip");
+                batch.Start();
+            }
+            batch.Finish(true,"");
+            if(k<5)ordered&=batch.State==Phase.Swap && batch.PreviousChip==1+k%2;
+            if(k==1){
+                Disk.Save(store.SessionPath,batch);
+                var resumed=Disk.Read<Session>(store.SessionPath);resumed.Check();
+                Check(resumed.Index==0 && resumed.Cycle==2 && resumed.Total==6 && resumed.Done==2 && resumed.State==Phase.Swap,
+                    "restart at a cycle boundary restores the next chip without writing");
+            }
+        }
+        batch.Check();
+        Check(ordered && batch.State==Phase.Completed && batch.Done==6 && batch.Total==6,"three full cycles in order with a swap between every chip");
+        batch.Reset();
+        Check(batch.First==0 && batch.Cycle==1 && batch.Done==0 && batch.Total==6,"reset keeps configured cycles");
+        batch.Start(1);batch.Finish(true,"");batch.Check();
+        Check(batch.First==1 && batch.Index==1 && batch.Cycle==2 && batch.Done==1 && batch.Total==3 && batch.PreviousChip==2,
+            "custom range repeats from the requested row");
+        batch.Start();batch.Finish(true,"");batch.Start();batch.Finish(true,"");batch.Check();
+        Check(batch.State==Phase.Completed && batch.Done==3,"partial range stops after requested cycles");
+        plan.Items.RemoveAt(1);plan.Cycles=2;
+        var one=new Session{Plan=plan};one.Start();one.Finish(true,"");one.Check();
+        Check(one.State==Phase.Swap && one.Current==plan.Items[0] && one.PreviousChip==1 && one.Done==1 && !one.HasNext,"one-row cycle still waits for a new chip");
+        one.Start();one.Finish(true,"");one.Check();
+        Check(one.Done==2 && one.Cycle==2 && one.State==Phase.Completed,"single-row loop ends exactly once");
+        Throws(()=>new Session{Plan=plan,Cycle=0}.Check(),"invalid active cycle rejected");
+        Throws(()=>new Session{Plan=plan,Cycle=3,State=Phase.Swap}.Check(),"out of range cycle rejected");
+        Throws(()=>new Session{Plan=plan,Cycle=1,State=Phase.Completed,Index=1}.Check(),"early loop completion rejected");
+        var package=Path.Combine(store.Root,"cycles.xflow");store.Export(plan,package);
+        Check(store.Import(package).Cycles==2,"cycling survives workflow package round trip");
+    }
     static void SwapChecks(Plan plan){
         var partial=new Session{Plan=plan.Clone()};
         partial.Start(1);
@@ -96,6 +152,7 @@ class CoreTests {
             Check(Commander.Arguments(p,f,"123456789").Contains("-If JTAG -Speed 4000 -JTAGConf -1,-1"),"JTAG parameters");
             Throws(()=>Commander.Arguments(p,f,"1 -commandfile ..."),"invalid probe");
             var bad=p.Clone();bad.Chip="ABC\"\nexit";Throws(()=>Commander.Arguments(bad,f,"1234567"),"invalid model");
+            CycleChecks(p,store);
             SwapChecks(p);
             var s=new Session{Plan=p};
             store.Save(p);Disk.Save(store.SessionPath,s);

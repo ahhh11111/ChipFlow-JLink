@@ -15,13 +15,17 @@ One executable includes both languages. It opens in Simplified Chinese on first 
 1. On 64-bit Windows 10 or 11, install the [SEGGER J-Link software package](https://www.segger.com/downloads/jlink/) and make sure .NET Framework 4.8 is available. Extract the ZIP and open **ChipFlow.exe**.
 2. Drop firmware files into the queue and arrange them in the order you will swap chips. **One row represents one chip.** To repeat an image, choose **Copy to next chip** in the row menu.
 3. Choose **One model** or **Per chip**. Click a model field for SEGGER’s native device selector or use **Quick search** to search the installed catalog. Check the interface, speed and BIN start address.
-4. Check the models, files and order. To start partway through, select a row and click **Start at chip N** below the queue.
+4. Set **Cycles** in **Flash settings**. The default is 1. Check the models, files and order. To start partway through, select a row and click **Start at chip N** below the queue.
 5. Connect the starting chip and click **Start flashing**, or use the dialog already open for a custom start. Confirm the write. Wait for the removal prompt, then power down and swap chips following your fixture procedure. Restore power after the insertion prompt.
 
 > [!IMPORTANT]
 > **Auto-flash after swap** is on by default. ChipFlow monitors target [VTref](https://kb.segger.com/VTref) and cannot identify the physical chip. **Cycling power on the same chip can overwrite it with the next file.** If VTref is fixed or remains high during swaps, turn this option off and use **Chip swapped · Go** after each swap.
 
 ![The queue shows live target voltage and the status panel shows the next chip and file.](docs/images/waiting.en.png)
+
+## Repeat a sequence
+
+Enter 1 to 9999 cycles or click **− / +**. The workflow retains the count. Each cycle runs from the chosen starting row through the end of the queue. For example, starting at row 5 of 6 with two cycles programs four chips in the order **5 → 6 → 5 → 6**. A fresh swap is required between cycles. Programming stops after the last cycle.
 
 ## Pause and resume
 

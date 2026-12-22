@@ -24,7 +24,7 @@ namespace ChipFlow {
         if(!closing){Log(L.MonitorOff);UpdateStatus();}
     }
     void TogglePauseAfter(){
-        if(!S.Busy || !pref.AutoSwap || S.Index+1>=P.Items.Count)return;
+        if(!S.Busy || !pref.AutoSwap || !S.HasNext)return;
         pauseAfterChip=!pauseAfterChip;
         UpdateStatus();
     }
@@ -37,7 +37,7 @@ namespace ChipFlow {
         if(db.Issue(P,S.Current)!=""){RefreshAll();return;}
         var probeNow=db.Choose(PreferredSerial);
         if(probeNow==null || (S.Serial!="" && S.Serial!=probeNow.Serial)){Notice(L.MonitorFault,L.MissingPinnedProbe);return;}
-        var original=S;int index=S.Index;var chip=S.Current;
+        var original=S;int index=S.Index,cycle=S.Cycle;var chip=S.Current;
         string exe=db.Path, serial=probeNow.Serial;
         var source=monitor=new CancellationTokenSource();
         var token=source.Token;
@@ -70,7 +70,7 @@ namespace ChipFlow {
         if(closing)return;
         var currentProbe=db.Choose(PreferredSerial);
         if(!token.IsCancellationRequested && failure==null && ready.HasValue && S==original && S.State==Phase.Swap &&
-            S.Index==index && S.Current==chip && !Frozen && !reading && !nativeOpen && cover.Visibility!=On &&
+            S.Cycle==cycle && S.Index==index && S.Current==chip && !Frozen && !reading && !nativeOpen && cover.Visibility!=On &&
             pref.AutoSwap && db.Path==exe && currentProbe!=null && currentProbe.Serial==serial){
             Log(String.Format(L.AutoReady,index+1));
             WriteCurrent(null,ready.Value);

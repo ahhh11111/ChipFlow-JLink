@@ -64,6 +64,76 @@ namespace ChipFlow {
         var frame=(Border)cover.Children[0];var col=(Grid)frame.Child;
         var actions=(StackPanel)col.Children[col.Children.Count-1];return (Button)actions.Children[index<0?actions.Children.Count-1:index];
     }
+    void CheckModelFrame(string size){
+        var original=device.BorderBrush;
+        device.BorderBrush=B(Teal);
+        root.UpdateLayout();
+        Require(device.ActualHeight<=config.RowDefinitions[Grid.GetRow(device)].ActualHeight+0.01,
+            "model field fits its row at "+size+" size");
+        var origin=device.TranslatePoint(new Point(),root);
+        double x=origin.X,y=origin.Y,w=device.ActualWidth,h=device.ActualHeight;
+        foreach(double scale in new[]{1.0,1.25,1.5,2.0}){
+            var bmp=new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth*scale),(int)Math.Ceiling(root.ActualHeight*scale),
+                96*scale,96*scale,PixelFormats.Pbgra32);
+            bmp.Render(root);
+            Func<double,double,bool> edge=(u,v)=>{
+                byte[] pixel=new byte[4*5*5];
+                bmp.CopyPixels(new Int32Rect((int)(u*scale)-2,(int)(v*scale)-2,5,5),pixel,20,0);
+                for(int k=0;k<pixel.Length;k+=4)if(pixel[k+1]-pixel[k+2]>28 && pixel[k+3]>200)return true;
+                return false;
+            };
+            Require(edge(x+w/2,y) && edge(x+w/2,y+h) && edge(x,y+h/2) && edge(x+w,y+h/2),
+                "all four model field edges visible "+size+" "+(int)(scale*100)+"%");
+        }
+        Snap("model-"+size);
+        device.BorderBrush=original;
+    }
+    async Task CheckCycles(){
+        string off=Path.Combine(store.Root,"power-off"),log=Path.Combine(store.Root,"writes.txt");
+        int baseline=File.ReadAllLines(log).Length;
+        Require(P.Cycles==1 && !cycleMinus.IsEnabled && cycleInput.Text=="1","default cycle control");
+        Press(cyclePlus);
+        Require(P.Cycles==2 && S.Total==12 && Disk.Read<Plan>(store.FlowPath(P.Id)).Cycles==2,"cycle stepper edits current workflow");
+        cycleInput.Text="9999";root.UpdateLayout();
+        Require(P.Cycles==Plan.MaxCycles && !cyclePlus.IsEnabled && S.Total==59994,"direct cycle entry and upper bound");
+        Snap("max-cycles");
+        cycleInput.Text="0";
+        Require(P.Cycles==Plan.MaxCycles && cycleInput.Text=="9999","invalid zero does not enter the workflow");
+        cycleInput.Text="3";Press(cycleMinus);
+        Press(L.English?chinese:english);
+        Require(P.Cycles==2 && cycleInput.Text=="2" && cycleProgress.Visibility==On,"language switch preserves cycle count");
+        Press(L.English?chinese:english);
+        queue.SelectedIndex=4;Press(startHere);Snap("cycle-confirm");
+        Press(LastAction());
+        Require(S.Busy && !cycleInput.IsEnabled && !cycleMinus.IsEnabled && !cyclePlus.IsEnabled,"cycle controls locked during write");
+        await WaitUntil(()=>Monitoring && S.Done==1);
+        Require(S.Index==5 && S.Cycle==1 && S.Total==4 && !cycleInput.IsEnabled,"two-row range has four total writes");
+        File.WriteAllText(off,"");await WaitUntil(()=>Monitoring && detector.Detached);File.Delete(off);
+        await WaitUntil(()=>Monitoring && S.Done==2 && voltage.HasValue);
+        Require(S.First==4 && S.Index==4 && S.Cycle==2 && statusTitle.Text==String.Format(L.WaitOff,6) &&
+            statusNote.Text.Contains(P.Items[4].Name) && progressNumber.Text=="2" && progressTotal.Text=="/ 4","boundary asks for removal of last chip before returning to start");
+        var checkpoint=Disk.Read<Session>(store.SessionPath);checkpoint.Check();
+        Require(checkpoint.Cycle==2 && checkpoint.Done==2 && checkpoint.Index==4 && checkpoint.State==Phase.Swap,"resume checkpoint includes cycle and row");
+        Snap("cycles");
+        await Task.Delay(1050);
+        Require((File.ReadAllLines(log).Length-baseline)==2 && S.Done==2,"old target cannot trigger the next cycle");
+        File.WriteAllText(off,"");await WaitUntil(()=>Monitoring && detector.Detached);File.Delete(off);
+        await WaitUntil(()=>Monitoring && S.Done==3);
+        File.WriteAllText(off,"");await WaitUntil(()=>Monitoring && detector.Detached);File.Delete(off);
+        await WaitUntil(()=>S.State==Phase.Completed && go.IsEnabled);
+        string[] rows=File.ReadAllLines(log).Skip(baseline).ToArray();
+        Require(rows.Length==4 && rows[0].Contains("image.bin") && rows[1].Contains("image.hex") &&
+            rows[0]==rows[2] && rows[1]==rows[3] && !Monitoring && S.Total==4 && S.Done==4,"exact BIN HEX BIN HEX order and final stop");
+        Snap("cycles-complete");Press(go);Press(autoSwitch);
+        queue.SelectedIndex=5;Press(startHere);Press(LastAction());
+        await WaitUntil(()=>S.State==Phase.Swap && go.IsEnabled);
+        Require(S.Cycle==2 && S.Index==5 && S.Done==1 && !Monitoring && !cycleInput.IsEnabled &&
+            (File.ReadAllLines(log).Length-baseline)==5,"manual mode requires swap at one-row boundary");
+        Press(go);await WaitUntil(()=>S.State==Phase.Completed && go.IsEnabled);
+        Require((File.ReadAllLines(log).Length-baseline)==6 && S.Done==2,"manual cycle ends after explicit swap");
+        Press(autoSwitch);Press(cycleMinus);
+        Require(P.Cycles==1 && S.State==Phase.Idle && S.Cycle==1 && S.Done==0,"editing cycles clears previous completion");
+    }
     async Task CheckAutomaticBatch(){
         string off=Path.Combine(store.Root,"power-off"),lost=Path.Combine(store.Root,"probe-lost"),log=Path.Combine(store.Root,"writes.txt");
         Func<int> writes=()=>File.Exists(log)?File.ReadAllLines(log).Length:0;
@@ -150,6 +220,19 @@ namespace ChipFlow {
             Require(Plan.CorrectId(originalId) && P.Name=="Motor_Control_v2.3" && !S.Dirty && cover.Visibility==Off,"first firmware names workflow without a dialog");
             Require(store.All(out broken).Single().Plan.Items.Count==6,"batch immediately in library");
             Assign("STM32F103C8");Require(P.Device(P.Items[2])=="STM32F103C8","shared model");
+            CheckModelFrame("normal");
+            var oldWidth=Width;var oldHeight=Height;
+            Width=MinWidth;Height=MinHeight;await Task.Delay(120);
+            CheckModelFrame("small");
+            var modelContent=device.Content;
+            device.Content=Field("MCU_LONG_MODEL_NAME_WITH_A_VARIANT_12345","chip");
+            root.UpdateLayout();
+            var fullName=FindChild<TextBlock>(device);
+            var right=fullName.TranslatePoint(new Point(fullName.ActualWidth,0),device);
+            Require(fullName.TextTrimming==TextTrimming.None && right.X<=device.ActualWidth-22 && right.X>180,
+                "long model text fits before the arrow without trimming");
+            device.Content=modelContent;
+            Width=oldWidth;Height=oldHeight;await Task.Delay(120);
             Press(individual);
             string[] chips={"STM32F407VG","STM32F103C8","STM32F407ZG","nRF52832_xxAA","GD32F103C8","STM32F103C8"};
             for(int i=0;i<6;i++){
@@ -212,7 +295,8 @@ namespace ChipFlow {
             LogDialog();await Task.Delay(100);Snap("logs");HideDialog();
             EndRound();Press(LastAction());Require(S.State==Phase.Idle && S.Index==0,"end round reset");
             Require(File.GetLastWriteTimeUtc(store.FlowPath(originalId))==lockedTime,"swap and reset checkpoints leave workflow timestamps intact");
-            Press(autoSwitch);pref.Sound=true;
+            Press(autoSwitch);
+            await CheckCycles();pref.Sound=true;
             S.Start();S.Finish(true,"");RefreshAll();await Task.Delay(100);Snap("swap");
             Width=MinWidth;Height=MinHeight;await Task.Delay(200);Snap("small");
             S.Start();S.Finish(false,L.LinkFailed);RefreshAll();await Task.Delay(100);Snap("failed");

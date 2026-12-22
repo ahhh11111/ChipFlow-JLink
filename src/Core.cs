@@ -29,6 +29,8 @@ namespace ChipFlow {
         public string Id="", Name="", Chip="", Port="SWD";
         public bool Separate=false, Run=true;
         public int Speed=4000;
+        public const int MaxCycles=9999;
+        public int Cycles=1;
         public List<Firmware> Items=new List<Firmware>();
         public static readonly int[] Speeds={100,200,400,500,1000,1500,2000,4000,6000,8000,10000,12000,15000,20000,25000,30000,50000};
         public static readonly string[] Ports={"SWD","JTAG"};
@@ -41,7 +43,7 @@ namespace ChipFlow {
         public const int Limit=1000;
         public static bool ValidName(string name){return !String.IsNullOrWhiteSpace(name) && name.Length<=60 && !name.Any(Char.IsControl);}
         public void Check(bool draft){
-            if(Version!=1 || Id==null || (Id!="" && !CorrectId(Id)) || Name==null || (!(draft && Name=="") && !ValidName(Name)) ||
+            if(Version!=1 || Cycles<1 || Cycles>MaxCycles || Id==null || (Id!="" && !CorrectId(Id)) || Name==null || (!(draft && Name=="") && !ValidName(Name)) ||
                 Items==null || Items.Count>Limit || !Ports.Contains(Port) || !Speeds.Contains(Speed) || !DeviceInfo.ValidOrEmpty(Chip))
                 throw new InvalidDataException(L.InvalidPlan);
             foreach(var f in Items){
@@ -64,8 +66,13 @@ namespace ChipFlow {
         [XmlElement("Practice"), System.ComponentModel.DefaultValue(false)]
         public bool LegacyPreview;
         public int Index, Selected, First;
-        [XmlIgnore] public int Done {get{return Index-First;}}
-        [XmlIgnore] public int Total {get{return Plan.Items.Count-First;}}
+        // The range starts at First on every pass. Only successful writes count.
+        public int Cycle=1;
+        [XmlIgnore] public int PerCycle {get{return Plan.Items.Count-First;}}
+        [XmlIgnore] public int Done {get{return (Cycle-1)*PerCycle+Index-First;}}
+        [XmlIgnore] public int Total {get{return Plan.Cycles*PerCycle;}}
+        [XmlIgnore] public bool HasNext {get{return Done+1<Total;}}
+        [XmlIgnore] public int PreviousChip {get{return Index==First && Cycle>1?Plan.Items.Count:Index;}}
         public Phase State;
         public string Error="", Serial="";
         [XmlIgnore] public bool Locked {get{return State==Phase.Writing || State==Phase.Swap || State==Phase.Failed;}}
@@ -79,15 +86,17 @@ namespace ChipFlow {
                 var defaults=new Plan();
                 LegacyEdit=false;Plan.Id="";
                 Dirty=Plan.Name!="" || Plan.Items.Count!=0 || Plan.Chip!="" || Plan.Separate!=defaults.Separate ||
-                    Plan.Speed!=defaults.Speed || Plan.Port!=defaults.Port || Plan.Run!=defaults.Run;
+                    Plan.Speed!=defaults.Speed || Plan.Port!=defaults.Port || Plan.Run!=defaults.Run || Plan.Cycles!=defaults.Cycles;
             }
             if(LegacyPreview){
                 LegacyPreview=false;
                 State=Phase.Idle;
                 Reset();
             }
-            if(First<0 || First>Index || Index>Plan.Items.Count || (Locked && Current==null) || (State==Phase.Completed && (Index!=Plan.Items.Count || Done==0)) ||
-               (State==Phase.Idle && Index!=0) || (State==Phase.Swap && Done==0)) throw new InvalidDataException(L.InvalidSession);
+            if(First<0 || First>Index || Index>Plan.Items.Count || Cycle<1 || Cycle>Plan.Cycles ||
+               (Locked && Current==null) || (State==Phase.Completed && (Index!=Plan.Items.Count || Cycle!=Plan.Cycles || Done==0)) ||
+               (State==Phase.Idle && (Index!=0 || Cycle!=1)) || (State==Phase.Swap && Done==0))
+                throw new InvalidDataException(L.InvalidSession);
             if(Selected<0 || Selected>=Plan.Items.Count) Selected=0;
             if(Busy){ State=Phase.Failed; Error=L.InterruptedWrite; }
             if(Locked) Selected=Index;
@@ -95,7 +104,7 @@ namespace ChipFlow {
         public void Start(int? startAt=null){
             if(startAt.HasValue){
                 if(Busy || startAt.Value<0 || startAt.Value>=Plan.Items.Count)throw new InvalidOperationException(L.NoJob);
-                First=Index=startAt.Value;State=Phase.Idle;
+                First=Index=startAt.Value;Cycle=1;State=Phase.Idle;
             }
             if(Busy || Current==null || State==Phase.Completed) throw new InvalidOperationException(L.NoJob);
             State=Phase.Writing; Selected=Index; Error="";
@@ -104,12 +113,16 @@ namespace ChipFlow {
             if(!Busy) throw new InvalidOperationException(L.NoRunningJob);
             if(!success){ State=Phase.Failed; Error=message; return; }
             Index++;
+            if(Index==Plan.Items.Count && Cycle<Plan.Cycles){
+                // A boundary needs the same confirmed chip swap as any two adjacent rows.
+                Cycle++;Index=First;
+            }
             State=Index==Plan.Items.Count ? Phase.Completed : Phase.Swap;
             Selected=Math.Min(Index,Plan.Items.Count-1);
         }
         public void Reset(){
             if(Busy) throw new InvalidOperationException(L.CannotReset);
-            State=Phase.Idle; First=Index=0; Selected=0; Error=""; Serial="";
+            State=Phase.Idle; First=Index=0; Cycle=1; Selected=0; Error=""; Serial="";
         }
     }
     public sealed class Preferences {

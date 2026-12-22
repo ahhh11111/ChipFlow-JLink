@@ -55,12 +55,25 @@ namespace ChipFlow {
         }
         var preview=Box(info,"#F3F7F8",10);preview.Padding=M(15,10);
         string note=resume?L.ResumeHint:L.ConfirmChecklist+(P.Run?L.ResetAndRun:L.ResetAndHalt)+L.StayConnected;
-        if(from.HasValue && (row>0 || S.Locked))note=String.Format(L.StartAtNotice,row+1,row,P.Items.Count-row)+"\n"+note;
-        if(pref.AutoSwap && (resume || row+1<P.Items.Count))note+="\n"+L.AutoNotice;
+        int first=from??S.First;
+        var body=V(preview);
+        if(P.Cycles>1){
+            string range=(first+1).ToString("00");
+            if(first+1<P.Items.Count)range+="–"+P.Items.Count.ToString("00");
+            string cycles=String.Format(L.CycleSummary,range,P.Cycles,(P.Items.Count-first)*P.Cycles);
+            if(!from.HasValue && S.Locked)cycles=String.Format(L.CycleDisplay,S.Cycle,P.Cycles)+"  ·  "+cycles;
+            var detail=Para(cycles,13.5,Teal);detail.FontWeight=FontWeights.SemiBold;
+            body.Children.Add(MarginOf(detail,0,12,0,0));
+        }else if(from.HasValue && (row>0 || S.Locked)){
+            note=String.Format(L.StartAtNotice,row+1,row,P.Items.Count-row)+"\n"+note;
+        }
+        if(pref.AutoSwap && (resume || (from.HasValue?P.Cycles>1 || row+1<P.Items.Count:S.HasNext)))note+="\n"+L.AutoNotice;
         string title=resume?String.Format(L.ResumeTitle,row+1):!from.HasValue && S.State==Phase.Failed?
-            String.Format(L.RetryNumber,row+1):String.Format(L.ConfirmNumber,row+1,P.Items.Count);
+            String.Format(L.RetryNumber,row+1):first>0 || P.Cycles>1?String.Format(L.ConfirmChip,row+1):
+            String.Format(L.ConfirmNumber,row+1,P.Items.Count);
         var watch=resume?ButtonText(L.ResumeWatch,()=>{HideDialog();BeginMonitoring();},"swap","accent"):null;
-        Dialog(title,V(preview,MarginOf(Para(note,14,Sub),0,14,0,0)),538,Cancel(),watch,
+        body.Children.Add(MarginOf(Para(note,14,Sub),0,12,0,0));
+        Dialog(title,body,538,Cancel(),watch,
             ButtonText(resume?L.FlashSwapped:L.ConfirmWrite,()=>{HideDialog();WriteCurrent(from);},"play","main"));
     }
     void ChooseList(string title,string[] items,int current,Action<int> accept){

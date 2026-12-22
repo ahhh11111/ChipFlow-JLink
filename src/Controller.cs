@@ -105,19 +105,25 @@ namespace ChipFlow {
     Grid Field(string text,string icon=null,bool hint=false){
         var g=G("a,*,a");
         if(icon!=null)At(g,MarginOf(I(icon,18,hint?Muted:Teal),0,0,9,0));
-        At(g,T(text,14,hint?Muted:Ink,!hint),1);
+        var label=T(text,14,hint?Muted:Ink,!hint);
+        if(icon=="chip"){
+            label.TextTrimming=TextTrimming.None;
+            At(g,new Viewbox{Child=label,HorizontalAlignment=LeftSide,VerticalAlignment=Centered,
+                Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly},1);
+        }else At(g,label,1);
         At(g,MarginOf(I("chev",15,Muted),4,0,0,0),2);
         return g;
     }
     void UpdateConfig(){
         bool was=painting;painting=true;
         try{
+            UpdateCycles();
             ModeFace(global,!P.Separate,L.SingleModel);ModeFace(individual,P.Separate,L.IndividualModels);
             var f=S.Picked;string name=P.Separate?(f==null?"":f.Chip):P.Chip;
             modelLabel.Text=P.Separate && f!=null?L.ChipPrefix+(S.Selected+1).ToString("00")+L.ModelSuffix:L.ChipModel;
             device.Content=Field(name==""?(P.Separate && f==null?L.AddFilesFirst:L.SelectDevice):name,"chip",name=="");
             device.ToolTip=String.IsNullOrEmpty(name)?L.NativePickerHint:name+L.PickAgain;
-            device.IsEnabled=!Frozen && !reading && (!P.Separate || f!=null) && (!S.Locked || P.Separate || S.Index==0);
+            device.IsEnabled=!Frozen && !reading && (!P.Separate || f!=null) && (!S.Locked || P.Separate || S.Done==0);
             quick.IsEnabled=device.IsEnabled;
             port.Content=Field(P.Port);speed.Content=Field(P.Speed.ToString());
             port.IsEnabled=speed.IsEnabled=runSwitch.IsEnabled=!Frozen;
@@ -190,7 +196,8 @@ namespace ChipFlow {
         if(importing){title=L.Importing;note=L.CopyingFiles;key="download";}
         else if(S.State==Phase.Completed){
             title=S.First==0?L.BatchComplete:L.PartialComplete;
-            note=S.First==0?L.BatchFinished+P.Items.Count+L.RemoveLastChip:String.Format(L.PartialCount,S.Done,S.First);
+            note=P.Cycles>1?String.Format(L.CyclesFinished,P.Cycles,S.Done):
+                S.First==0?L.BatchFinished+P.Items.Count+L.RemoveLastChip:String.Format(L.PartialCount,S.Done,S.First);
             key="checkCircle";btn=L.AnotherBatch;symbol="refresh";bg="#103F40";
         }else if(f!=null){
             string which=String.Format(L.ChipNumber,S.Index+1);
@@ -203,7 +210,7 @@ namespace ChipFlow {
                 title=L.InsertNext+which;
                 key="swap";bg="#123F43";symbol="check";btn=L.ConfirmSwap;
                 if(Monitoring){
-                    if(!detector.Detached){title=String.Format(L.WaitOff,S.Index);note=L.NextFile+note;}
+                    if(!detector.Detached){title=String.Format(L.WaitOff,S.PreviousChip);note=L.NextFile+note;}
                     else if(detector.Stabilizing){title=String.Format(L.Settling,S.Index+1);key="bolt";}
                     symbol="pause";btn=monitor.IsCancellationRequested?L.Pausing:L.PauseWatch;
                 }else if(issue!=""){note=issue;btn=L.CheckSettings;symbol="config";}
@@ -223,13 +230,15 @@ namespace ChipFlow {
         backdrop.Background=Grad(bg,S.State==Phase.Failed?"#392C37":"#142D3E",12);
         statusTitle.Text=title;statusTitle.ToolTip=title;statusNote.Text=note;statusNote.ToolTip=note;
         stateIcon.Background=B("#16FFFFFF");stateIcon.Child=I(key,30,color,1.65);
+        cycleProgress.Visibility=P.Cycles>1?On:Off;
+        cycleProgress.Text=String.Format(L.CycleDisplay,S.Cycle,P.Cycles);
         progressNumber.Text=S.Done.ToString();progressTotal.Text="/ "+S.Total;
         go.Content=H(MarginOf(I(symbol,18,"#0B3438",2),0,0,8,0),T(btn,15,"#0B3438",true));
         AutomationProperties.SetName(go,btn);
         go.Background=B(Monitoring?"#D8F4EF":"#5AE1C5");
         go.IsEnabled=Monitoring?!monitor.IsCancellationRequested:enabled && DateTime.UtcNow>=nextAllowed;
         endRound.Visibility=S.Locked && !S.Busy && !Monitoring?On:Off;
-        pauseAfter.Visibility=S.Busy && pref.AutoSwap && S.Index+1<P.Items.Count?On:Off;
+        pauseAfter.Visibility=S.Busy && pref.AutoSwap && S.HasNext?On:Off;
         if(pauseAfter.Visibility==On){
             string pauseLabel=pauseAfterChip?L.WillPause:L.PauseAfter;
             pauseAfter.Content=T(pauseLabel,13,pauseAfterChip?"#FFD684":"#DAE7ED",true);
@@ -269,20 +278,21 @@ namespace ChipFlow {
         if(probeNow==null){Log(L.ProbeChanged);return;}
         S.Serial=probeNow.Serial;
         S.Start(from);var f=S.Current;pauseAfterChip=false;
-        bool chain=pref.AutoSwap && S.Index+1<P.Items.Count;
+        bool chain=pref.AutoSwap && S.HasNext;
         int? expectedMv=detectedMv??(chain?(int?)0:null);
         if(!Remember()){
             S.Finish(false,L.CannotCheckpoint);RefreshAll();return;
         }
         int num=S.Index+1;
-        Log(L.Flash+L.StartedChip+num+L.ChipSeparator+Describe(f),(P.Name==""?L.NewWorkflow:P.Name)+"  USB "+S.Serial);
+        string cycleTag=P.Cycles>1?String.Format(L.CycleDisplay,S.Cycle,P.Cycles)+"  ·  ":"";
+        Log(cycleTag+L.Flash+L.StartedChip+num+L.ChipSeparator+Describe(f),(P.Name==""?L.NewWorkflow:P.Name)+"  USB "+S.Serial);
         elapsed.Restart();clock.Start();RefreshAll();
         Result result;
         try{result=await Task.Run(()=>engine.Run(db,P,f,S.Serial,pref.Timeout,expectedMv));}
         catch(Exception ex){result=new Result{Message=ex.Message,Raw=ex.ToString()};}
         elapsed.Stop();clock.Stop();
         S.Finish(result.Ok,result.Message);
-        Log(L.ChipPrefix+num+L.ChipSeparator+result.Message+"   ("+elapsed.Elapsed.TotalSeconds.ToString("0.0")+" s)",result.Raw);
+        Log(cycleTag+L.ChipPrefix+num+L.ChipSeparator+result.Message+"   ("+elapsed.Elapsed.TotalSeconds.ToString("0.0")+" s)",result.Raw);
         bool checkpoint=Remember();
         if(!checkpoint){
             Log(L.SaveProgressFailed);
